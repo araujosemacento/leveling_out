@@ -1,5 +1,7 @@
 import type {
 	BubbleBackdropConfig,
+	EtherealFluidConfig,
+	EtherealFluidMode,
 	GlassOpticsConfig,
 	GlassSurfacePreset,
 	GlassTheme,
@@ -21,6 +23,14 @@ export const MAX_FBO_SCALE = 0.75;
 export const DEFAULT_BUBBLE_CONFIG: Required<BubbleBackdropConfig> = {
 	count: 24,
 	speed: 1.0,
+	paused: false
+};
+
+export const DEFAULT_FLUID_CONFIG: Required<EtherealFluidConfig> = {
+	mode: 'vapor',
+	density: 1.0,
+	speed: 1.0,
+	glow: 1.0,
 	paused: false
 };
 
@@ -106,6 +116,23 @@ export function clampBubbleConfig(
 		count,
 		speed,
 		paused: Boolean(input?.paused ?? DEFAULT_BUBBLE_CONFIG.paused)
+	};
+}
+
+const VALID_FLUID_MODES: ReadonlyArray<EtherealFluidMode> = ['vapor', 'aurora', 'corrente'];
+
+export function clampFluidConfig(
+	input?: Partial<EtherealFluidConfig>
+): Required<EtherealFluidConfig> {
+	const rawMode = input?.mode;
+	const mode: EtherealFluidMode =
+		rawMode && VALID_FLUID_MODES.includes(rawMode) ? rawMode : DEFAULT_FLUID_CONFIG.mode;
+	return {
+		mode,
+		density: clampFinite(input?.density, DEFAULT_FLUID_CONFIG.density, 0.2, 1.8),
+		speed: clampFinite(input?.speed, DEFAULT_FLUID_CONFIG.speed, 0, 3),
+		glow: clampFinite(input?.glow, DEFAULT_FLUID_CONFIG.glow, 0.3, 1.8),
+		paused: Boolean(input?.paused ?? DEFAULT_FLUID_CONFIG.paused)
 	};
 }
 

@@ -7,12 +7,15 @@
 	import {
 		createBubblesScene,
 		createCanvasBackdropScene,
+		createEtherealFluidScene,
 		DEFAULT_BUBBLE_CONFIG,
 		DEFAULT_FBO_SCALE,
+		DEFAULT_FLUID_CONFIG,
 		DEFAULT_OPTICS_CONFIG,
 		GlassStage,
 		GlassSurface,
 		MAX_BUBBLE_COUNT,
+		type EtherealFluidMode,
 		type GlassBackdropScene,
 		type GlassEngineMode,
 		type GlassRendererStats
@@ -38,11 +41,18 @@
 	];
 
 	const BACKDROP_OPTIONS: ReadonlyArray<{ id: SandboxBackdropMode; label: string }> = [
+		{ id: 'fluido', label: 'Fluido Etéreo' },
 		{ id: 'bolhas', label: 'Bolhas Animadas' },
 		{ id: 'crepusculo', label: 'Horizonte Contraste' },
 		{ id: 'equipes', label: 'Atmosfera Equipes' },
 		{ id: 'laboratorio', label: 'Mesa Laboratório' },
 		{ id: 'liso', label: 'Fundo Liso' }
+	];
+
+	const FLUID_STYLE_OPTIONS: ReadonlyArray<{ id: EtherealFluidMode; label: string }> = [
+		{ id: 'vapor', label: 'Vapor Denso' },
+		{ id: 'aurora', label: 'Onda Etérea' },
+		{ id: 'corrente', label: 'Corrente Hextech' }
 	];
 
 	const STRESS_PILLS: ReadonlyArray<{ id: string; label: string }> = [
@@ -116,17 +126,24 @@
 	];
 
 	let engineMode = $state<GlassEngineMode>('webgl');
-	let backdropMode = $state<SandboxBackdropMode>('bolhas');
+	let backdropMode = $state<SandboxBackdropMode>('fluido');
 	let showStressPills = $state(false);
 	let bubbleCount = $state(DEFAULT_BUBBLE_CONFIG.count);
 	let bubbleSpeed = $state(DEFAULT_BUBBLE_CONFIG.speed);
 	let bubblesPaused = $state(false);
+	let fluidMode = $state<EtherealFluidMode>(DEFAULT_FLUID_CONFIG.mode);
+	let fluidDensity = $state(DEFAULT_FLUID_CONFIG.density);
+	let fluidSpeed = $state(DEFAULT_FLUID_CONFIG.speed);
+	let fluidGlow = $state(DEFAULT_FLUID_CONFIG.glow);
+	let fluidPaused = $state(false);
 
 	const bubblesController = createBubblesScene({
 		count: DEFAULT_BUBBLE_CONFIG.count,
 		speed: DEFAULT_BUBBLE_CONFIG.speed,
 		paused: false
 	});
+
+	const fluidController = createEtherealFluidScene(DEFAULT_FLUID_CONFIG);
 
 	$effect(() => {
 		bubblesController.update({
@@ -136,7 +153,20 @@
 		});
 	});
 
+	$effect(() => {
+		fluidController.update({
+			mode: fluidMode,
+			density: fluidDensity,
+			speed: fluidSpeed,
+			glow: fluidGlow,
+			paused: fluidPaused
+		});
+	});
+
 	let activeScene = $derived.by<GlassBackdropScene>(() => {
+		if (backdropMode === 'fluido') {
+			return fluidController.scene;
+		}
 		if (backdropMode === 'bolhas') {
 			return bubblesController.scene;
 		}
@@ -197,10 +227,15 @@
 		chroma = DEFAULT_OPTICS_CONFIG.chroma;
 		blur = DEFAULT_OPTICS_CONFIG.blur;
 		engineMode = 'webgl';
-		backdropMode = 'bolhas';
+		backdropMode = 'fluido';
 		bubbleCount = DEFAULT_BUBBLE_CONFIG.count;
 		bubbleSpeed = DEFAULT_BUBBLE_CONFIG.speed;
 		bubblesPaused = false;
+		fluidMode = DEFAULT_FLUID_CONFIG.mode;
+		fluidDensity = DEFAULT_FLUID_CONFIG.density;
+		fluidSpeed = DEFAULT_FLUID_CONFIG.speed;
+		fluidGlow = DEFAULT_FLUID_CONFIG.glow;
+		fluidPaused = false;
 		showStressPills = false;
 		lensPos = { x: 24, y: 12 };
 	}
@@ -406,7 +441,99 @@
 			</label>
 		</div>
 
-		{#if backdropMode === 'bolhas'}
+		{#if backdropMode === 'fluido'}
+			<div
+				aria-label="Controles do fluido etéreo no fundo"
+				class="flex flex-col gap-3 border border-border-subtle bg-bg-surface-soft p-3"
+			>
+				<div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="font-util-heading font-bold text-text-muted uppercase">
+							Estilo do Fluido:
+						</span>
+						{#each FLUID_STYLE_OPTIONS as styleOpt (styleOpt.id)}
+							<button
+								type="button"
+								aria-pressed={fluidMode === styleOpt.id}
+								onclick={() => (fluidMode = styleOpt.id)}
+								class="cursor-pointer rounded-full px-3 py-1 font-util-heading text-xs font-semibold transition-colors {fluidMode ===
+								styleOpt.id
+									? 'bg-accent text-text-on-accent'
+									: 'border border-border-subtle bg-bg-surface text-text-primary hover:border-accent'}"
+							>
+								<span>{styleOpt.label}</span>
+							</button>
+						{/each}
+					</div>
+
+					<button
+						type="button"
+						aria-pressed={fluidPaused}
+						onclick={() => (fluidPaused = !fluidPaused)}
+						class="btn-soft-elevated gap-2 px-3.5 py-1.5 text-xs font-semibold"
+					>
+						<span>{fluidPaused ? 'Retomar Fluido' : 'Pausar Fluido'}</span>
+						{#if fluidPaused}
+							<IconPlay class="h-3.5 w-3.5" />
+						{:else}
+							<IconPause class="h-3.5 w-3.5" />
+						{/if}
+					</button>
+				</div>
+
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+					<label class="flex flex-col gap-1 text-xs">
+						<div class="flex items-center justify-between font-mono">
+							<span class="font-util-heading font-semibold text-text-primary">Densidade</span>
+							<span class="font-bold text-accent tabular-nums">{fluidDensity.toFixed(2)}x</span>
+						</div>
+						<input
+							type="range"
+							min="0.2"
+							max="1.8"
+							step="0.05"
+							bind:value={fluidDensity}
+							aria-label="Ajustar densidade do fluido etéreo"
+							class="accent-accent"
+						/>
+					</label>
+
+					<label class="flex flex-col gap-1 text-xs">
+						<div class="flex items-center justify-between font-mono">
+							<span class="font-util-heading font-semibold text-text-primary">Velocidade</span>
+							<span class="font-bold text-accent tabular-nums">
+								{fluidPaused || fluidSpeed === 0 ? 'Pausado' : `${fluidSpeed.toFixed(1)}x`}
+							</span>
+						</div>
+						<input
+							type="range"
+							min="0"
+							max="3"
+							step="0.1"
+							bind:value={fluidSpeed}
+							aria-label="Ajustar velocidade do fluido etéreo"
+							class="accent-accent"
+						/>
+					</label>
+
+					<label class="flex flex-col gap-1 text-xs">
+						<div class="flex items-center justify-between font-mono">
+							<span class="font-util-heading font-semibold text-text-primary">Brilho</span>
+							<span class="font-bold text-accent tabular-nums">{fluidGlow.toFixed(2)}x</span>
+						</div>
+						<input
+							type="range"
+							min="0.3"
+							max="1.8"
+							step="0.05"
+							bind:value={fluidGlow}
+							aria-label="Ajustar brilho do fluido etéreo"
+							class="accent-accent"
+						/>
+					</label>
+				</div>
+			</div>
+		{:else if backdropMode === 'bolhas'}
 			<div
 				aria-label="Controles das bolhas animadas no fundo"
 				class="grid grid-cols-1 items-center gap-3 border border-border-subtle bg-bg-surface-soft p-3 sm:grid-cols-12"

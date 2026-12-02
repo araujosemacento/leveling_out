@@ -1,6 +1,7 @@
 import type { GlassTheme } from '$lib/glass';
 
-export type SandboxBackdropMode = 'bolhas' | 'crepusculo' | 'equipes' | 'laboratorio' | 'liso';
+export type SandboxBackdropMode =
+	'fluido' | 'bolhas' | 'crepusculo' | 'equipes' | 'laboratorio' | 'liso';
 
 export function paintBackdropCanvas(
 	ctx: CanvasRenderingContext2D,

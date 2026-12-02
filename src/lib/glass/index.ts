@@ -5,15 +5,21 @@ export { LiquidGlassRenderer } from './webgl-renderer';
 export { createCanvasBackdropScene } from './scenes/canvas-scene';
 export { createBubblesScene, type BubblesSceneController } from './scenes/bubbles-scene';
 export {
+	createEtherealFluidScene,
+	type EtherealFluidSceneController
+} from './scenes/ethereal-fluid-scene';
+export {
 	applySurfaceOffset,
 	clampBubbleConfig,
 	clampFboScale,
+	clampFluidConfig,
 	clampOpticsConfig,
 	computeLensDisplacement,
 	computeSnellBend,
 	computeSurfaceNormalizedRect,
 	DEFAULT_BUBBLE_CONFIG,
 	DEFAULT_FBO_SCALE,
+	DEFAULT_FLUID_CONFIG,
 	DEFAULT_OPTICS_CONFIG,
 	estimateRendererVramMb,
 	generateSnellLut,
@@ -28,6 +34,8 @@ export {
 } from './optics';
 export type {
 	BubbleBackdropConfig,
+	EtherealFluidConfig,
+	EtherealFluidMode,
 	GlassBackendKind,
 	GlassBackdropScene,
 	GlassCanvasBackdropScene,

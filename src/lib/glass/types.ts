@@ -6,6 +6,16 @@ export type GlassBackendKind = 'webgl2' | 'webgl1' | 'css' | 'none';
 
 export type GlassSurfacePreset = 'hud' | 'panel' | 'dock' | 'pill';
 
+export type EtherealFluidMode = 'vapor' | 'aurora' | 'corrente';
+
+export interface EtherealFluidConfig {
+	mode: EtherealFluidMode;
+	density: number;
+	speed: number;
+	glow: number;
+	paused?: boolean;
+}
+
 export interface BubbleBackdropConfig {
 	count: number;
 	speed: number;

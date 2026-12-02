@@ -3,12 +3,14 @@ import {
 	applySurfaceOffset,
 	clampBubbleConfig,
 	clampFboScale,
+	clampFluidConfig,
 	clampOpticsConfig,
 	computeLensDisplacement,
 	computeSnellBend,
 	computeSurfaceNormalizedRect,
 	DEFAULT_BUBBLE_CONFIG,
 	DEFAULT_FBO_SCALE,
+	DEFAULT_FLUID_CONFIG,
 	DEFAULT_OPTICS_CONFIG,
 	estimateRendererVramMb,
 	generateSnellLut,
@@ -26,6 +28,12 @@ import {
 	createBubblesScene
 } from '../../src/lib/glass/scenes/bubbles-scene';
 import { createCanvasBackdropScene } from '../../src/lib/glass/scenes/canvas-scene';
+import {
+	createEtherealFluidScene,
+	ETHEREAL_FLUID_FRAG_GL1,
+	ETHEREAL_FLUID_FRAG_GL2,
+	ETHEREAL_FLUID_VERT_GL2
+} from '../../src/lib/glass/scenes/ethereal-fluid-scene';
 import {
 	GLASS_FRAG_GL1,
 	GLASS_FRAG_GL2,
@@ -472,6 +480,121 @@ describe('Decoupled Liquid Glass WebGL2 Architecture', () => {
 
 			renderer.dispose();
 			expect(renderer.ready).toBe(false);
+		} finally {
+			globalThis.requestAnimationFrame = origRaf;
+			globalThis.cancelAnimationFrame = origCaf;
+			globalThis.document = origDocument;
+		}
+	});
+
+	test('clampFluidConfig e createEtherealFluidScene mantêm fase contínua, limites e invariantes GLSL', () => {
+		const sanitized = clampFluidConfig({
+			mode: 'invalid' as 'vapor',
+			density: 99,
+			speed: -2,
+			glow: Number.NaN,
+			paused: true
+		});
+		expect(sanitized.mode).toBe(DEFAULT_FLUID_CONFIG.mode);
+		expect(sanitized.density).toBe(1.8);
+		expect(sanitized.speed).toBe(0);
+		expect(sanitized.glow).toBe(DEFAULT_FLUID_CONFIG.glow);
+		expect(sanitized.paused).toBe(true);
+
+		const ctrl = createEtherealFluidScene({ mode: 'aurora', speed: 1, density: 1, glow: 1 });
+		let invalidations = 0;
+		const unsub = ctrl.scene.subscribeInvalidate?.(() => {
+			invalidations += 1;
+		});
+		ctrl.scene.step?.(0.04);
+		expect(ctrl.getPhase()).toBeCloseTo(0.04, 6);
+
+		ctrl.update({ speed: 2.0 });
+		ctrl.scene.step?.(0.04);
+		expect(ctrl.getPhase()).toBeCloseTo(0.12, 6);
+
+		// Delta alto deve respeitar teto de 0.05s
+		ctrl.update({ speed: 1.0 });
+		ctrl.scene.step?.(0.4);
+		expect(ctrl.getPhase()).toBeCloseTo(0.17, 6);
+
+		ctrl.update({ paused: true });
+		expect(ctrl.scene.isAnimated(false)).toBe(false);
+		expect(ctrl.scene.isAnimated(true)).toBe(false);
+		const invBefore = invalidations;
+		ctrl.update({ mode: 'corrente', density: 1.4, glow: 1.5 });
+		expect(invalidations).toBeGreaterThan(invBefore);
+		unsub?.();
+
+		expect(ETHEREAL_FLUID_VERT_GL2).toContain('#version 300 es');
+		expect(ETHEREAL_FLUID_VERT_GL2).toContain('aPos.y * 2.0 - 1.0');
+		for (const frag of [ETHEREAL_FLUID_FRAG_GL2, ETHEREAL_FLUID_FRAG_GL1]) {
+			expect(frag).toContain('uMode');
+			expect(frag).toContain('uDensity');
+			expect(frag).toContain('uGlow');
+			expect(frag).toContain('uPhase');
+		}
+	});
+
+	test('createEtherealFluidScene integra ao LiquidGlassRenderer em WebGL2 com 1 draw call de cena', () => {
+		const env = createMockWebGL2Env();
+		const rafQueue: Array<FrameRequestCallback> = [];
+		const origRaf = globalThis.requestAnimationFrame;
+		const origCaf = globalThis.cancelAnimationFrame;
+		const origDocument = globalThis.document;
+
+		globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+			rafQueue.push(cb);
+			return rafQueue.length;
+		}) as typeof requestAnimationFrame;
+		globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+		globalThis.document = {
+			hidden: false,
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			createElement: () => ({
+				width: 0,
+				height: 0,
+				getContext: () => ({ scale: () => {} })
+			})
+		} as unknown as Document;
+
+		try {
+			const renderer = new LiquidGlassRenderer(env.canvasMock, env.stageMock);
+			const el = {
+				getBoundingClientRect: () => ({ left: 20, top: 20, width: 200, height: 80 })
+			} as unknown as HTMLElement;
+			renderer.registerSurface(el, { radiusPx: 16, preset: 'panel' });
+
+			const fluid = createEtherealFluidScene({ mode: 'vapor', speed: 1, density: 1.2, glow: 1.1 });
+			renderer.updateConfig({
+				theme: 'dark',
+				scene: fluid.scene,
+				optics: DEFAULT_OPTICS_CONFIG,
+				enabled: true,
+				fboScale: DEFAULT_FBO_SCALE
+			});
+			rafQueue.shift()?.(16);
+
+			const stats = renderer.getStats();
+			expect(stats.backend).toBe('webgl2');
+			expect(stats.drawCalls).toBe(6); // 1 fluido + 3 Kawase + 1 blit + 1 vidro instanciado
+			expect(env.getCounts().drawInstancedCount).toBe(1);
+			expect(env.getCounts().drawArraysCount).toBe(5);
+
+			fluid.update({ paused: true });
+			renderer.updateConfig({
+				theme: 'dark',
+				scene: fluid.scene,
+				optics: DEFAULT_OPTICS_CONFIG,
+				enabled: true
+			});
+			rafQueue.shift()?.(32);
+			expect(rafQueue.length).toBe(0);
+			fluid.update({ mode: 'aurora', glow: 1.4 });
+			expect(rafQueue.length).toBe(1);
+
+			renderer.dispose();
 		} finally {
 			globalThis.requestAnimationFrame = origRaf;
 			globalThis.cancelAnimationFrame = origCaf;
