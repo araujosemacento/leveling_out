@@ -1,11 +1,13 @@
-import type { LiquidGlassBackdropMode } from './optics';
+import type { GlassTheme } from '$lib/glass';
+
+export type SandboxBackdropMode = 'bolhas' | 'crepusculo' | 'equipes' | 'laboratorio' | 'liso';
 
 export function paintBackdropCanvas(
 	ctx: CanvasRenderingContext2D,
 	width: number,
 	height: number,
-	mode: LiquidGlassBackdropMode,
-	theme: 'light' | 'dark',
+	mode: SandboxBackdropMode,
+	theme: GlassTheme,
 	customImage?: HTMLImageElement | null
 ): void {
 	const isDark = theme === 'dark';

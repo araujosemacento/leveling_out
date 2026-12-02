@@ -1,59 +1,22 @@
-export type LiquidGlassEngineMode = 'webgl' | 'optical-css' | 'reduced-transparency';
-
-export type LiquidGlassBackdropMode = 'bolhas' | 'crepusculo' | 'equipes' | 'laboratorio' | 'liso';
-
-export type GlassSurfacePreset = 'hud' | 'panel' | 'dock' | 'pill';
-
-export interface BubbleBackdropConfig {
-	count: number;
-	speed: number;
-	paused?: boolean;
-}
-
-export interface LiquidGlassOpticsConfig {
-	radius: number;
-	bevel: number;
-	scale: number;
-	chroma: number;
-	blur: number;
-	saturate: number;
-	brightness: number;
-}
-
-export interface PresetOpticsMultiplier {
-	bevelFactor: number;
-	scaleFactor: number;
-	chromaFactor: number;
-	blurFactor: number;
-	tintBoost: number;
-}
-
-export interface WebGLGlassThemePalette {
-	tintTop: [number, number, number, number];
-	tintBottom: [number, number, number, number];
-	rimColor: [number, number, number, number];
-	saturateMultiplier: number;
-	brightnessOffset: number;
-}
-
-export interface NormalizedSurfaceRect {
-	normX: number;
-	normY: number;
-	normW: number;
-	normH: number;
-	width: number;
-	height: number;
-}
-
-export interface LensDisplacementSample {
-	dx: number;
-	dy: number;
-	edgeWeight: number;
-}
+import type {
+	BubbleBackdropConfig,
+	GlassOpticsConfig,
+	GlassSurfacePreset,
+	GlassTheme,
+	GlassThemePalette,
+	LensDisplacementSample,
+	NormalizedSurfaceRect,
+	PresetOpticsMultiplier
+} from './types';
 
 export const GLASS_IOR = 1.5;
 export const GLASS_MAX_BEND = Math.cos(Math.asin(1 / GLASS_IOR));
 export const MAX_BUBBLE_COUNT = 48;
+export const SNELL_LUT_SIZE = 128;
+
+export const DEFAULT_FBO_SCALE = 0.65;
+export const MIN_FBO_SCALE = 0.5;
+export const MAX_FBO_SCALE = 0.75;
 
 export const DEFAULT_BUBBLE_CONFIG: Required<BubbleBackdropConfig> = {
 	count: 24,
@@ -61,7 +24,7 @@ export const DEFAULT_BUBBLE_CONFIG: Required<BubbleBackdropConfig> = {
 	paused: false
 };
 
-export const DEFAULT_OPTICS_CONFIG: LiquidGlassOpticsConfig = {
+export const DEFAULT_OPTICS_CONFIG: GlassOpticsConfig = {
 	radius: 20,
 	bevel: 18,
 	scale: 88,
@@ -114,9 +77,7 @@ function clampFinite(
 	return Math.min(max, Math.max(min, value));
 }
 
-export function clampOpticsConfig(
-	input: Partial<LiquidGlassOpticsConfig>
-): LiquidGlassOpticsConfig {
+export function clampOpticsConfig(input: Partial<GlassOpticsConfig>): GlassOpticsConfig {
 	return {
 		radius: clampFinite(input.radius, DEFAULT_OPTICS_CONFIG.radius, 0, 64),
 		bevel: clampFinite(input.bevel, DEFAULT_OPTICS_CONFIG.bevel, 4, 48),
@@ -148,6 +109,10 @@ export function clampBubbleConfig(
 	};
 }
 
+export function clampFboScale(scale?: number): number {
+	return clampFinite(scale, DEFAULT_FBO_SCALE, MIN_FBO_SCALE, MAX_FBO_SCALE);
+}
+
 export function getPresetOpticsMultiplier(preset: GlassSurfacePreset): PresetOpticsMultiplier {
 	return PRESET_MULTIPLIERS[preset];
 }
@@ -166,6 +131,20 @@ export function computeSnellBend(u: number): number {
 	const thetaI = Math.atan(slope);
 	const refracted = Math.asin(Math.min(1, Math.sin(thetaI) / GLASS_IOR));
 	return Math.sin(thetaI - refracted) / GLASS_MAX_BEND;
+}
+
+/**
+ * Gera tabela 1D (0..255) com o perfil da Lei de Snell para substituir pow/atan/asin no fragment shader.
+ */
+export function generateSnellLut(size = SNELL_LUT_SIZE): Uint8Array {
+	const safeSize = Math.max(2, Math.round(size));
+	const lut = new Uint8Array(safeSize);
+	const denom = safeSize - 1;
+	for (let i = 0; i < safeSize; i++) {
+		const u = i / denom;
+		lut[i] = Math.round(Math.min(1, Math.max(0, computeSnellBend(u))) * 255);
+	}
+	return lut;
 }
 
 /**
@@ -224,7 +203,7 @@ export function computeLensDisplacement(
 	};
 }
 
-export function getThemeGlassPalette(theme: 'light' | 'dark'): WebGLGlassThemePalette {
+export function getThemeGlassPalette(theme: GlassTheme): GlassThemePalette {
 	if (theme === 'dark') {
 		return {
 			tintTop: [0.18, 0.13, 0.08, 0.16],
@@ -283,20 +262,34 @@ export function applySurfaceOffset(
 	};
 }
 
-export function detectWebGLSupport(): boolean {
-	if (typeof document === 'undefined' || typeof window === 'undefined') {
-		return false;
+/**
+ * Estima a VRAM dos buffers gerenciados pelo motor (textura de cena ativa + mipmaps quando ativos).
+ */
+export function estimateRendererVramMb(params: {
+	stageCssW: number;
+	stageCssH: number;
+	dpr: number;
+	activeKind: 'gpu' | 'canvas2d' | 'none';
+	fboScale: number;
+	hasMipmaps: boolean;
+}): number {
+	const w = Math.max(1, params.stageCssW);
+	const h = Math.max(1, params.stageCssH);
+	const dpr = Math.min(2, Math.max(1, params.dpr));
+	const mipFactor = params.hasMipmaps ? 4 / 3 : 1;
+	let bytes = 0;
+
+	if (params.activeKind === 'gpu') {
+		const fboScale = clampFboScale(params.fboScale);
+		const texW = Math.max(2, Math.round(w * dpr * fboScale));
+		const texH = Math.max(2, Math.round(h * dpr * fboScale));
+		bytes = texW * texH * 4 * mipFactor;
+	} else if (params.activeKind === 'canvas2d') {
+		const staticDpr = Math.min(dpr, 1.5);
+		const texW = Math.max(2, Math.round(w * staticDpr));
+		const texH = Math.max(2, Math.round(h * staticDpr));
+		bytes = texW * texH * 4 * mipFactor;
 	}
-	try {
-		const probe = document.createElement('canvas');
-		const gl =
-			probe.getContext('webgl', { failIfMajorPerformanceCaveat: false }) ||
-			probe.getContext('experimental-webgl');
-		if (!gl) return false;
-		const ext = (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context');
-		ext?.loseContext();
-		return true;
-	} catch {
-		return false;
-	}
+
+	return Number((bytes / (1024 * 1024)).toFixed(2));
 }

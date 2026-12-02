@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { getGlassStageContext } from './context';
-	import { getPresetOpticsMultiplier, type GlassSurfacePreset } from './optics';
+	import { getPresetOpticsMultiplier } from './optics';
+	import type { GlassSurfacePreset } from './types';
 
 	interface Props {
 		preset?: GlassSurfacePreset;

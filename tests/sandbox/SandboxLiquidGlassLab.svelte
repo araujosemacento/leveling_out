@@ -4,16 +4,20 @@
 	import AnalogSlider from '$lib/components/AnalogSlider.svelte';
 	import SpectrumCard from '$lib/components/SpectrumCard.svelte';
 	import { SANDBOX_SPECTRUM_DECK } from './presets';
-	import GlassStage from './glass/GlassStage.svelte';
-	import GlassSurface from './glass/GlassSurface.svelte';
 	import {
+		createBubblesScene,
+		createCanvasBackdropScene,
 		DEFAULT_BUBBLE_CONFIG,
+		DEFAULT_FBO_SCALE,
 		DEFAULT_OPTICS_CONFIG,
+		GlassStage,
+		GlassSurface,
 		MAX_BUBBLE_COUNT,
-		type LiquidGlassBackdropMode,
-		type LiquidGlassEngineMode
-	} from './glass/optics';
-	import type { WebGLRendererStats } from './glass/webgl-renderer';
+		type GlassBackdropScene,
+		type GlassEngineMode,
+		type GlassRendererStats
+	} from '$lib/glass';
+	import { paintBackdropCanvas, type SandboxBackdropMode } from './glass/backdrop-painter';
 
 	import IconSun from '~icons/lucide/sun';
 	import IconMoon from '~icons/lucide/moon';
@@ -27,13 +31,13 @@
 	import IconPause from '~icons/lucide/pause';
 	import IconPlay from '~icons/lucide/play';
 
-	const ENGINE_OPTIONS: ReadonlyArray<{ id: LiquidGlassEngineMode; label: string }> = [
-		{ id: 'webgl', label: 'WebGL Refrativo' },
+	const ENGINE_OPTIONS: ReadonlyArray<{ id: GlassEngineMode; label: string }> = [
+		{ id: 'webgl', label: 'WebGL2 Refrativo' },
 		{ id: 'optical-css', label: 'Ótica CSS' },
 		{ id: 'reduced-transparency', label: 'Transparência Reduzida' }
 	];
 
-	const BACKDROP_OPTIONS: ReadonlyArray<{ id: LiquidGlassBackdropMode; label: string }> = [
+	const BACKDROP_OPTIONS: ReadonlyArray<{ id: SandboxBackdropMode; label: string }> = [
 		{ id: 'bolhas', label: 'Bolhas Animadas' },
 		{ id: 'crepusculo', label: 'Horizonte Contraste' },
 		{ id: 'equipes', label: 'Atmosfera Equipes' },
@@ -90,33 +94,57 @@
 
 	const BUDGET_METRICS: ReadonlyArray<{ label: string; target: string; detail: string }> = [
 		{
-			label: 'Contexto WebGL',
-			target: '1 Compartilhado',
-			detail: 'Composição GlassStage + GlassSurface em único canvas'
+			label: 'Draw Calls WebGL2',
+			target: 'Até 3 (Instanced)',
+			detail: '1 bolhas instanciadas + 1 blit + 1 vidros instanciados'
 		},
 		{
-			label: 'Shader Fast-Path',
-			target: '1x lensDisp + 1-fetch',
-			detail: 'Elimina trig e fetches redundantes no interior plano'
+			label: 'LUT & Mipmap',
+			target: '0 atan/asin GPU',
+			detail: 'Snell LUT 1D (128px) e blur por mipmap nativo'
+		},
+		{
+			label: 'Memória Exclusiva',
+			target: 'FBO 0.65x',
+			detail: 'Desalocação de buffers inativos e scratch 2D pós-upload'
 		},
 		{
 			label: 'Arrasto Zero Reflow',
 			target: 'setSurfaceOffset',
-			detail: '0 chamadas a getBoundingClientRect() durante pointermove'
-		},
-		{
-			label: 'Slider Sem Flicker',
-			target: '0 Draw Calls no Drag',
-			detail: 'Render sob demanda mantém o vidro 100% contínuo'
+			detail: '0 medições de layout e 0 flicker em drag de controles'
 		}
 	];
 
-	let engineMode = $state<LiquidGlassEngineMode>('webgl');
-	let backdropMode = $state<LiquidGlassBackdropMode>('bolhas');
+	let engineMode = $state<GlassEngineMode>('webgl');
+	let backdropMode = $state<SandboxBackdropMode>('bolhas');
 	let showStressPills = $state(false);
 	let bubbleCount = $state(DEFAULT_BUBBLE_CONFIG.count);
 	let bubbleSpeed = $state(DEFAULT_BUBBLE_CONFIG.speed);
 	let bubblesPaused = $state(false);
+
+	const bubblesController = createBubblesScene({
+		count: DEFAULT_BUBBLE_CONFIG.count,
+		speed: DEFAULT_BUBBLE_CONFIG.speed,
+		paused: false
+	});
+
+	$effect(() => {
+		bubblesController.update({
+			count: bubbleCount,
+			speed: bubbleSpeed,
+			paused: bubblesPaused
+		});
+	});
+
+	let activeScene = $derived.by<GlassBackdropScene>(() => {
+		if (backdropMode === 'bolhas') {
+			return bubblesController.scene;
+		}
+		const mode = backdropMode;
+		return createCanvasBackdropScene(mode, (ctx, width, height, currentTheme) => {
+			paintBackdropCanvas(ctx, width, height, mode, currentTheme);
+		});
+	});
 
 	let bevel = $state(DEFAULT_OPTICS_CONFIG.bevel);
 	let scale = $state(DEFAULT_OPTICS_CONFIG.scale);
@@ -134,8 +162,9 @@
 	let lensTrackEl: HTMLElement | null = $state(null);
 	let lensDragStart = { pointerX: 0, pointerY: 0, startX: 24, startY: 12 };
 
-	let glStats = $state<WebGLRendererStats>({
+	let glStats = $state<GlassRendererStats>({
 		ready: false,
+		backend: 'none',
 		contextCount: 0,
 		surfaceCount: 0,
 		drawCalls: 0,
@@ -143,6 +172,8 @@
 		layoutMeasures: 0,
 		lastFrameMs: 0,
 		dpr: 1,
+		fboScale: DEFAULT_FBO_SCALE,
+		estimatedVramMb: 0,
 		visible: true
 	});
 
@@ -323,13 +354,13 @@
 			class="flex flex-wrap items-center justify-between gap-2 border border-border-subtle bg-bg-surface-soft px-3 py-2 font-mono text-[11px] text-text-muted"
 		>
 			<span>
-				Contextos WebGL: {glStats.contextCount} / Superfícies: {glStats.surfaceCount} / Draw Calls: {glStats.drawCalls}
-				/ Último Frame: {glStats.lastFrameMs.toFixed(2)}ms
+				Backend: {glStats.backend.toUpperCase()} / Superfícies: {glStats.surfaceCount} / Draw Calls: {glStats.drawCalls}
+				/ Frame: {glStats.lastFrameMs.toFixed(2)}ms
 			</span>
 			<span>
-				Uploads uTex: {glStats.textureUploads} / Medições Layout: {glStats.layoutMeasures} / DPR: {glStats.dpr.toFixed(
-					1
-				)}x
+				VRAM est.: {glStats.estimatedVramMb.toFixed(1)}MB / FBO: {glStats.fboScale.toFixed(2)}x /
+				Uploads: {glStats.textureUploads}
+				/ DPR: {glStats.dpr.toFixed(1)}x
 			</span>
 		</div>
 
@@ -440,10 +471,9 @@
 	<!-- Palco Componível WebGL (1 Contexto Compartilhado) -->
 	<GlassStage
 		theme={$theme}
-		{backdropMode}
+		scene={activeScene}
 		{engineMode}
 		optics={opticsConfig}
-		bubbles={{ count: bubbleCount, speed: bubbleSpeed, paused: bubblesPaused }}
 		onStats={(next) => (glStats = next)}
 		class="border border-border-subtle p-4 sm:p-6"
 	>

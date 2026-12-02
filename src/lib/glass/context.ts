@@ -1,12 +1,11 @@
 import { getContext, setContext } from 'svelte';
-import type { LiquidGlassEngineMode, LiquidGlassOpticsConfig } from './optics';
-import type { WebGLSurfaceOptions } from './webgl-renderer';
+import type { GlassEngineMode, GlassOpticsConfig, GlassSurfaceOptions } from './types';
 
 export interface GlassStageContext {
-	readonly engineMode: LiquidGlassEngineMode;
-	readonly optics: LiquidGlassOpticsConfig;
-	registerSurface: (el: HTMLElement, options: WebGLSurfaceOptions) => () => void;
-	updateSurface: (el: HTMLElement, options: Partial<WebGLSurfaceOptions>) => void;
+	readonly engineMode: GlassEngineMode;
+	readonly optics: GlassOpticsConfig;
+	registerSurface: (el: HTMLElement, options: GlassSurfaceOptions) => () => void;
+	updateSurface: (el: HTMLElement, options: Partial<GlassSurfaceOptions>) => void;
 	setSurfaceOffset: (el: HTMLElement, offsetX: number, offsetY: number) => void;
 }
 

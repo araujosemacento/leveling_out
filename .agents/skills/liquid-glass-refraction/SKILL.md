@@ -15,10 +15,10 @@ Production recipe for refractive liquid-glass surfaces combining a physical bord
 
 ## Architecture Selection
 
-1. **Composable Single-Context Shared WebGL (`<GlassStage>` + `<GlassSurface preset="hud|panel|dock|pill">`):**
-   - Allocate **exactly 1 WebGL1 context** on a stage-level `<canvas>` rather than one context per glass widget (avoiding the browser 8 to 16 context limit).
-   - Render Pass 1 (stage backdrop texture `uTex`, re-uploaded only when theme, preset, or stage size changes) and Pass 2 (one unit quad per registered DOM surface via `uniform vec4 uRect` and per-preset multipliers).
-   - **Optimized GLSL Fragment Shader:** use compile-time `const float MAX_BEND = 0.7453559925`, evaluate `lensDisp()` **only once per fragment** (not inside the blur loop), use a **single-fetch fast path** in the flat interior (`!isBevel`, avoiding 3x RGB texture reads across ~80% of the surface), apply `smoothstep` anti-aliasing on SDF corners, and calibrate Light/Dark Fresnel rims.
+1. **Composable Single-Context Shared WebGL2 + WebGL1 Fallback (`src/lib/glass/`):**
+   - Allocate **1 shared WebGL2 context** with `powerPreference: 'low-power'` (no extra probe context, clean fallback to WebGL1) via `<GlassStage>` + `<GlassSurface preset="hud|panel|dock|pill">` and a backend-agnostic `GlassBackdropScene` contract (`canvas2d` or pluggable `gpu` scenes such as `createBubblesScene()`).
+   - **Instanced Rendering & Mipmaps (Up to 3 Draw Calls):** Pass 0 renders GPU scenes into an exclusive reduced-scale FBO (`0.5x..0.75x`, default `0.65x`, freed when switching to static scenes) with hardware mipmaps (`textureLod`) + continuous phase accumulation (`dt * speed`); Pass 1 blits the backdrop; Pass 2 renders all glass quads in **1 `drawArraysInstanced`** call using a **1D Snell LUT texture** (`128px`, zero `pow`/`atan`/`asin` per fragment) and single-fetch flat interior.
+   - **Exclusive Static Memory:** Static Canvas2D textures paint at capped `1.5x` DPR into a temporary scratch canvas that is immediately shrunk (`0x0`) right after `texImage2D` upload.
    - **Zero-Reflow Dragging:** call `setSurfaceOffset(el, dx, dy)` against a cached `baseRect` instead of querying `getBoundingClientRect()` on every `pointermove`.
    - **Lifecycle & Idle Power:** drive rendering on demand via coalesced `requestAnimationFrame` (`0%` idle GPU), pause via `IntersectionObserver` + `document.visibilitychange`, and recover `webglcontextlost`/`webglcontextrestored`.
    - **Sibling Hotpath Rule:** never disable demand-driven WebGL when dragging sibling controls (e.g., an adjacent slider): steady-state glass draws `0` WebGL frames during sibling updates, whereas toggling WebGL off causes visual flicker and 2 extra redraws (`pauseOnDrag` anti-pattern).

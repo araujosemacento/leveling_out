@@ -3,39 +3,39 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { setGlassStageContext } from './context';
 	import {
+		clampFboScale,
 		clampOpticsConfig,
-		DEFAULT_OPTICS_CONFIG,
-		detectWebGLSupport,
-		type BubbleBackdropConfig,
-		type LiquidGlassBackdropMode,
-		type LiquidGlassEngineMode,
-		type LiquidGlassOpticsConfig
+		DEFAULT_FBO_SCALE,
+		DEFAULT_OPTICS_CONFIG
 	} from './optics';
-	import {
-		LiquidGlassWebGLRenderer,
-		type WebGLRendererStats,
-		type WebGLSurfaceOptions
-	} from './webgl-renderer';
+	import type {
+		GlassBackdropScene,
+		GlassEngineMode,
+		GlassOpticsConfig,
+		GlassRenderBackend,
+		GlassRendererStats,
+		GlassSurfaceOptions,
+		GlassTheme
+	} from './types';
+	import { LiquidGlassRenderer } from './webgl-renderer';
 
 	interface Props {
-		theme: 'light' | 'dark';
-		backdropMode?: LiquidGlassBackdropMode;
-		engineMode?: LiquidGlassEngineMode;
-		optics?: Partial<LiquidGlassOpticsConfig>;
-		bubbles?: Partial<BubbleBackdropConfig>;
-		customImage?: HTMLImageElement | null;
-		onStats?: (stats: WebGLRendererStats) => void;
+		theme: GlassTheme;
+		scene: GlassBackdropScene;
+		engineMode?: GlassEngineMode;
+		optics?: Partial<GlassOpticsConfig>;
+		fboScale?: number;
+		onStats?: (stats: GlassRendererStats) => void;
 		class?: string;
 		children: Snippet;
 	}
 
 	let {
 		theme,
-		backdropMode = 'crepusculo',
+		scene,
 		engineMode = 'webgl',
 		optics = {},
-		bubbles = {},
-		customImage = null,
+		fboScale = DEFAULT_FBO_SCALE,
 		onStats,
 		class: className = '',
 		children
@@ -43,12 +43,12 @@
 
 	let stageElement: HTMLElement | null = $state(null);
 	let canvasElement: HTMLCanvasElement | null = $state(null);
-	let renderer: LiquidGlassWebGLRenderer | null = $state(null);
-	let webglSupported = $state(false);
+	let renderer: GlassRenderBackend | null = $state(null);
+	let webglReady = $state(false);
 
 	const pendingSurfaces = new SvelteMap<
 		HTMLElement,
-		{ options: WebGLSurfaceOptions; unregister?: () => void }
+		{ options: GlassSurfaceOptions; unregister?: () => void }
 	>();
 
 	let safeOptics = $derived(
@@ -59,14 +59,16 @@
 		})
 	);
 
-	let effectiveEngineMode = $derived.by<LiquidGlassEngineMode>(() => {
+	let safeFboScale = $derived(clampFboScale(fboScale));
+
+	let effectiveEngineMode = $derived.by<GlassEngineMode>(() => {
 		if (engineMode === 'reduced-transparency') return 'reduced-transparency';
-		if (engineMode === 'webgl' && webglSupported) return 'webgl';
+		if (engineMode === 'webgl' && webglReady) return 'webgl';
 		return 'optical-css';
 	});
 
-	function registerSurface(el: HTMLElement, options: WebGLSurfaceOptions): () => void {
-		const entry: { options: WebGLSurfaceOptions; unregister?: () => void } = { options };
+	function registerSurface(el: HTMLElement, options: GlassSurfaceOptions): () => void {
+		const entry: { options: GlassSurfaceOptions; unregister?: () => void } = { options };
 		if (renderer) {
 			entry.unregister = renderer.registerSurface(el, options);
 		}
@@ -78,7 +80,7 @@
 		};
 	}
 
-	function updateSurface(el: HTMLElement, options: Partial<WebGLSurfaceOptions>): void {
+	function updateSurface(el: HTMLElement, options: Partial<GlassSurfaceOptions>): void {
 		const existing = pendingSurfaces.get(el);
 		if (existing) {
 			existing.options = { ...existing.options, ...options };
@@ -107,10 +109,17 @@
 	});
 
 	onMount(() => {
-		webglSupported = detectWebGLSupport();
-		if (!webglSupported || !canvasElement || !stageElement) {
+		if (!canvasElement || !stageElement) return;
+		const instance = new LiquidGlassRenderer(canvasElement, stageElement, (nextStats) => {
+			onStats?.(nextStats);
+		});
+
+		if (!instance.ready) {
+			instance.dispose();
+			webglReady = false;
 			onStats?.({
 				ready: false,
+				backend: engineMode === 'reduced-transparency' ? 'none' : 'css',
 				contextCount: 0,
 				surfaceCount: pendingSurfaces.size,
 				drawCalls: 0,
@@ -118,16 +127,15 @@
 				layoutMeasures: 0,
 				lastFrameMs: 0,
 				dpr: 1,
+				fboScale: safeFboScale,
+				estimatedVramMb: 0,
 				visible: true
 			});
 			return;
 		}
 
-		const instance = new LiquidGlassWebGLRenderer(canvasElement, stageElement, (nextStats) => {
-			onStats?.(nextStats);
-		});
+		webglReady = true;
 		renderer = instance;
-
 		for (const [el, entry] of pendingSurfaces.entries()) {
 			entry.unregister = instance.registerSurface(el, entry.options);
 		}
@@ -146,16 +154,19 @@
 		if (!renderer) return;
 		renderer.updateConfig({
 			theme,
-			backdropMode,
+			scene,
 			optics: safeOptics,
 			enabled: effectiveEngineMode === 'webgl',
-			bubbles,
-			customImage
+			fboScale: safeFboScale
 		});
 	});
 </script>
 
-<div bind:this={stageElement} class="glass-stage-surface relative overflow-hidden {className}">
+<div
+	bind:this={stageElement}
+	class="glass-stage-surface relative overflow-hidden {className}"
+	style="contain: layout style paint;"
+>
 	<canvas
 		bind:this={canvasElement}
 		aria-hidden="true"

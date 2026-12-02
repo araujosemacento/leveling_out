@@ -8,7 +8,7 @@ Especificações detalhadas em `docs/`: [Game Design](docs/agents/game-design.md
 
 ## 1. Mandamentos Inegociáveis e Restrições Absolutas
 
-Todo código, estilo ou modificação neste repositório deve respeitar rigorosamente:
+Todo código, estilo ou modificação neste repositório deve respeitar rigorosamente (leia [CONSTRAINTS.md](CONSTRAINTS.md) antes de codar e não o enfraqueça):
 
 1. **Runtime Bun Exclusivo:** O único runtime JavaScript/TypeScript e gerenciador de pacotes admitido é o **Bun** (`bun`). Proibido usar `node`, `npm`, `npx` ou `pnpm`.
 2. **Sistema Distribuído e Autoritarismo do Servidor (Zero Trust):** O front-end é responsável exclusivamente por Input e Render. O servidor Go em memória detém autoridade soberana e exclusiva sobre Update (regras, pontuação e sigilo da `meta_oculta`). A `GameEngine` cliente sincroniza o estado via WebSockets full-duplex sem decidir regras por conta própria.
@@ -55,7 +55,7 @@ Para a catalogação exaustiva, consulte [docs/agents/architecture.md](docs/agen
 | Domínio de Engenharia         | Onde encontrar (Arquivo / Pasta)                              | Papel Principal                                                                    |
 | :---------------------------- | :------------------------------------------------------------ | :--------------------------------------------------------------------------------- |
 | **Motor e Estado Front-end**  | `src/lib/engine/` (`input/`, `update/`, `render/`)            | Captura de intenções, reducer determinístico, projeções puras e orquestrador.      |
-| **Componentes Visuais**       | `src/lib/components/` e `src/routes/`                         | Tubo de ensaio SVG procedural, slider analógico, lobby tripartite e casca da sala. |
+| **Componentes Visuais**       | `src/lib/components/`, `src/lib/glass/` e `src/routes/`       | Tubo de ensaio SVG, slider analógico, motor vidro WebGL2 e casca da sala.          |
 | **Servidor Autoritário Go**   | `backend/internal/` (`actor/`, `entities/`, `components/`)    | Goroutines por sala (Actor Pattern), Zero Trust, árbitro PPT e segredo em memória. |
 | **Rede e Protocolo**          | `backend/internal/protocol/` e `src/lib/network/`             | Protocolo WebSocket unificado full-duplex (`GameSocket`), reconexão e streaming.   |
 | **Identidade de Dispositivo** | `src/lib/config/device.ts`                                    | Tripla persistência resiliente com auto-cura de `device_id` para moderação.        |
@@ -80,13 +80,11 @@ Para a catalogação exaustiva, consulte [docs/agents/architecture.md](docs/agen
 
 ## 6. Comandos Essenciais da CLI (Bun Exclusivo)
 
-- Iniciar servidor de desenvolvimento: `bun run dev`
-- Executar suíte de testes automatizados: `bun test`
-- Verificar diagnósticos de tipagem TypeScript: `bun run check`
-- Validar conformidade de lint e estilo: `bun run lint`
-- Formatar código com Prettier: `bun run format`
-- Auditar orçamento de contexto e links: `bun run check:context`
-- Gerar build de produção: `bun run build`
+- Dev / Sandbox: `bun run dev` / `bun run sandbox`
+- Testes e Tipos: `bun test` / `bun run check`
+- Lint e Formatação: `bun run lint` / `bun run format`
+- Restrições e Contexto: `bun run check:constraints` / `bun run check:context`
+- Build de produção: `bun run build`
 
 ---
 
