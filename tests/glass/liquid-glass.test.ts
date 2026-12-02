@@ -26,7 +26,14 @@ import {
 	createBubblesScene
 } from '../../src/lib/glass/scenes/bubbles-scene';
 import { createCanvasBackdropScene } from '../../src/lib/glass/scenes/canvas-scene';
-import { GLASS_FRAG_GL1, GLASS_FRAG_GL2, GLASS_VERT_GL2 } from '../../src/lib/glass/shaders';
+import {
+	GLASS_FRAG_GL1,
+	GLASS_FRAG_GL2,
+	GLASS_VERT_GL2,
+	KAWASE_DOWN_FRAG_GL2,
+	KAWASE_UP_FRAG_GL2,
+	KAWASE_VERT_GL2
+} from '../../src/lib/glass/shaders';
 import { LiquidGlassRenderer } from '../../src/lib/glass/webgl-renderer';
 
 function createMockWebGL2Env() {
@@ -69,6 +76,7 @@ function createMockWebGL2Env() {
 		ONE_MINUS_SRC_ALPHA: 0x0303,
 		TEXTURE0: 0x84c0,
 		TEXTURE1: 0x84c1,
+		TEXTURE2: 0x84c2,
 		TRIANGLE_STRIP: 0x0005,
 		isContextLost: () => false,
 		createShader: () => ({}),
@@ -99,7 +107,6 @@ function createMockWebGL2Env() {
 		pixelStorei: () => {},
 		texParameteri: () => {},
 		texImage2D: () => {},
-		generateMipmap: () => {},
 		createFramebuffer: () => ({}),
 		deleteFramebuffer: () => {
 			deletedFbos += 1;
@@ -239,7 +246,7 @@ describe('Decoupled Liquid Glass WebGL2 Architecture', () => {
 			dpr: 2,
 			activeKind: 'gpu',
 			fboScale: DEFAULT_FBO_SCALE,
-			hasMipmaps: true
+			hasKawase: true
 		});
 		const canvasVram = estimateRendererVramMb({
 			stageCssW: 1200,
@@ -247,7 +254,7 @@ describe('Decoupled Liquid Glass WebGL2 Architecture', () => {
 			dpr: 2,
 			activeKind: 'canvas2d',
 			fboScale: DEFAULT_FBO_SCALE,
-			hasMipmaps: true
+			hasKawase: true
 		});
 
 		expect(gpuVram).toBeLessThanOrEqual(legacyDualFullDprMb * 0.45);
@@ -299,14 +306,22 @@ describe('Decoupled Liquid Glass WebGL2 Architecture', () => {
 		expect(ctrl.scene.isAnimated(true)).toBe(false);
 	});
 
-	test('shaders WebGL2 e WebGL1 preservam invariantes de LUT, mipmap e zero loop O(48) no WebGL2', () => {
+	test('shaders WebGL2 e WebGL1 preservam invariantes de LUT, Dual Kawase e zero código órfão de mipmap', () => {
 		expect(GLASS_VERT_GL2).toContain('#version 300 es');
 		expect(GLASS_FRAG_GL2).toContain('#version 300 es');
 		expect(GLASS_FRAG_GL2).toContain('uSnellLut');
-		expect(GLASS_FRAG_GL2).toContain('textureLod');
+		expect(GLASS_FRAG_GL2).toContain('uBlurTex');
+		expect(GLASS_FRAG_GL2).not.toContain('textureLod');
+		expect(GLASS_FRAG_GL2).not.toContain('uUseMipmap');
+		expect(GLASS_FRAG_GL2).not.toContain('0.70710678');
 		expect(GLASS_FRAG_GL2).not.toContain('cos(asin(');
 		expect(GLASS_FRAG_GL1).toContain('uSnellLut');
 		expect(GLASS_FRAG_GL1).not.toContain('cos(asin(');
+
+		expect(KAWASE_VERT_GL2).toContain('#version 300 es');
+		expect(KAWASE_VERT_GL2).toContain('aPos.y * 2.0 - 1.0');
+		expect(KAWASE_DOWN_FRAG_GL2).toContain('uHalfPixel');
+		expect(KAWASE_UP_FRAG_GL2).toContain('sum / 12.0');
 
 		expect(BUBBLES_VERT_GL2).toContain('aInstRect');
 		expect(BUBBLES_FRAG_GL2).toContain('#version 300 es');
@@ -314,7 +329,7 @@ describe('Decoupled Liquid Glass WebGL2 Architecture', () => {
 		expect(BUBBLES_FRAG_GL1).toContain('uniform float uPhase;');
 	});
 
-	test('LiquidGlassRenderer usa low-power, <= 3 draw calls instanciados no WebGL2 e libera buffers inativos', () => {
+	test('LiquidGlassRenderer usa low-power, Dual Kawase sob demanda e libera buffers inativos', () => {
 		const env = createMockWebGL2Env();
 		const rafQueue: Array<FrameRequestCallback> = [];
 		const origRaf = globalThis.requestAnimationFrame;
@@ -359,7 +374,7 @@ describe('Decoupled Liquid Glass WebGL2 Architecture', () => {
 				fboScale: DEFAULT_FBO_SCALE
 			});
 
-			// Executa 1 frame em cena GPU (bolhas instanciadas + blit + vidros instanciados)
+			// Executa 1 frame em cena GPU (bolhas + Dual Kawase 3 passes + blit + vidros)
 			const frame1 = rafQueue.shift();
 			expect(frame1).toBeDefined();
 			frame1?.(16);
@@ -367,7 +382,23 @@ describe('Decoupled Liquid Glass WebGL2 Architecture', () => {
 			const statsGpu = renderer.getStats();
 			expect(statsGpu.backend).toBe('webgl2');
 			expect(statsGpu.surfaceCount).toBe(16);
-			expect(statsGpu.drawCalls).toBeLessThanOrEqual(3);
+			expect(statsGpu.drawCalls).toBeLessThanOrEqual(6);
+			expect(env.getCounts().drawInstancedCount).toBe(2);
+			expect(env.getCounts().drawArraysCount).toBe(4);
+
+			// Com blur = 0, Dual Kawase deve ser ignorado (<= 3 draw calls) e FBOs de blur liberados
+			const deletedFbosBeforeNoBlur = env.getCounts().deletedFbos;
+			env.resetDrawCounts();
+			renderer.updateConfig({
+				theme: 'dark',
+				scene: bubbles.scene,
+				optics: { ...DEFAULT_OPTICS_CONFIG, blur: 0 },
+				enabled: true,
+				fboScale: DEFAULT_FBO_SCALE
+			});
+			rafQueue.shift()?.(24);
+			expect(renderer.getStats().drawCalls).toBeLessThanOrEqual(3);
+			expect(env.getCounts().deletedFbos).toBeGreaterThan(deletedFbosBeforeNoBlur);
 			expect(env.getCounts().drawInstancedCount).toBe(2);
 			expect(env.getCounts().drawArraysCount).toBe(1);
 

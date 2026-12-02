@@ -1,8 +1,8 @@
 import {
 	buildRendererStats,
-	drawBackdropBlit,
-	drawGlassPass,
+	composeGlassFrame,
 	drawGpuSceneToFbo,
+	emptyStaticState,
 	releaseStaticTexture,
 	uploadCanvasBackdropTexture,
 	type StaticTextureState
@@ -14,7 +14,7 @@ import {
 	INSTANCE_FLOATS,
 	type GlassGlResources
 } from './gl-pipeline';
-import { SceneFramebufferPool } from './gl-utils';
+import { KawaseBlurPool, SceneFramebufferPool } from './gl-utils';
 import { applySurfaceOffset, clampFboScale, clampOpticsConfig, DEFAULT_FBO_SCALE } from './optics';
 import {
 	applySurfaceOptionChanges,
@@ -38,15 +38,11 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 	private onStatsChange?: (stats: GlassRendererStats) => void;
 
 	private glRes: GlassGlResources | null = null;
-	private staticState: StaticTextureState = {
-		tex: null,
-		mipmapped: false,
-		lastKey: '',
-		dirty: true
-	};
+	private staticState: StaticTextureState = emptyStaticState();
 	private instanceCapacity = INITIAL_INSTANCE_CAPACITY;
 	private instanceData = new Float32Array(INITIAL_INSTANCE_CAPACITY * INSTANCE_FLOATS);
 	private fboPool = new SceneFramebufferPool();
+	private kawasePool = new KawaseBlurPool();
 	private activeGpuScene: GlassGpuBackdropScene | null = null;
 	private surfaces = new Map<HTMLElement, SurfaceLayoutEntry>();
 	private observers: StageObserverHandle;
@@ -100,18 +96,18 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 			},
 			onContextLost: (e) => {
 				e.preventDefault();
-				if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-				this.rafId = null;
+				this.clearRaf();
 				if (this.glRes) this.activeGpuScene?.dispose?.(this.glRes.gl);
 				this.glRes = null;
-				this.staticState = { tex: null, mipmapped: false, lastKey: '', dirty: true };
+				this.staticState = emptyStaticState();
 				this.fboPool.resetHandles();
+				this.kawasePool.resetHandles();
 				this.emitStats();
 			},
 			onContextRestored: () => {
 				if (this.disposed) return;
 				this.glRes = createGlassGlResources(this.canvas);
-				this.staticState = { tex: null, mipmapped: false, lastKey: '', dirty: true };
+				this.staticState = emptyStaticState();
 				this.layoutDirty = true;
 				this.scheduleDraw();
 			},
@@ -226,6 +222,12 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 		this.scheduleDraw();
 	}
 
+	private clearRaf(): void {
+		if (this.rafId === null) return;
+		cancelAnimationFrame(this.rafId);
+		this.rafId = null;
+	}
+
 	private scheduleDraw(): void {
 		if (this.disposed || !this.glRes || this.rafId !== null || !this.visible) return;
 		if (typeof document !== 'undefined' && document.hidden) return;
@@ -241,7 +243,7 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 		const res = this.glRes;
 		if (!res) return;
 
-		const { gl, isWebGL2 } = res;
+		const { gl } = res;
 		const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
 		if (this.layoutDirty) {
 			const m = measureStageAndSurfaces(this.stage, this.canvas, this.surfaces.values());
@@ -255,6 +257,8 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 
 		let calls = 0;
 		let activeTexture: WebGLTexture | null;
+		let activeW: number;
+		let activeH: number;
 		let animatingGpu = false;
 		const scene = this.config.scene;
 
@@ -268,10 +272,12 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 			this.lastFrameTimestamp = nowMs;
 
 			const fboScale = clampFboScale(this.config.fboScale);
+			activeW = Math.max(2, Math.round(this.canvas.width * fboScale));
+			activeH = Math.max(2, Math.round(this.canvas.height * fboScale));
 			const fboOut = drawGpuSceneToFbo(res, this.fboPool, {
 				scene,
-				fboW: Math.max(2, Math.round(this.canvas.width * fboScale)),
-				fboH: Math.max(2, Math.round(this.canvas.height * fboScale)),
+				fboW: activeW,
+				fboH: activeH,
 				stageCssW: this.stageCssW,
 				stageCssH: this.stageCssH,
 				theme: this.config.theme,
@@ -292,29 +298,29 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 			if (nextStatic.uploaded) this.textureUploads += 1;
 			this.staticState = nextStatic;
 			activeTexture = nextStatic.tex;
+			activeW = nextStatic.texW;
+			activeH = nextStatic.texH;
 		}
 
 		if (activeTexture) {
-			gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-			drawBackdropBlit(res, activeTexture);
-			calls += 1;
-			if (this.config.enabled && this.surfaces.size > 0) {
-				const pass = drawGlassPass(res, {
-					sceneTexture: activeTexture,
-					surfaces: this.surfaces.values(),
-					optics: this.config.optics,
-					theme: this.config.theme,
-					stageCssW: this.stageCssW,
-					stageCssH: this.stageCssH,
-					hasMipmaps: scene.kind === 'gpu' ? this.fboPool.hasMipmaps : this.staticState.mipmapped,
-					instanceData: this.instanceData,
-					instanceCapacity: this.instanceCapacity
-				});
-				calls += pass.calls;
-				this.instanceData = pass.instanceData;
-				this.instanceCapacity = pass.instanceCapacity;
-			}
-			if (isWebGL2) (gl as WebGL2RenderingContext).bindVertexArray(null);
+			const composed = composeGlassFrame(res, this.kawasePool, {
+				activeTexture,
+				srcW: activeW,
+				srcH: activeH,
+				canvasW: this.canvas.width,
+				canvasH: this.canvas.height,
+				glassActive: this.config.enabled && this.surfaces.size > 0,
+				surfaces: this.surfaces.values(),
+				optics: this.config.optics,
+				theme: this.config.theme,
+				stageCssW: this.stageCssW,
+				stageCssH: this.stageCssH,
+				instanceData: this.instanceData,
+				instanceCapacity: this.instanceCapacity
+			});
+			calls += composed.calls;
+			this.instanceData = composed.instanceData;
+			this.instanceCapacity = composed.instanceCapacity;
 		}
 
 		const t1 = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -342,6 +348,7 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 			backend: this.kind,
 			isGpuScene: this.config.scene.kind === 'gpu',
 			fboPool: this.fboPool,
+			kawasePool: this.kawasePool,
 			staticState: this.staticState,
 			surfaceCount: this.surfaces.size,
 			drawCalls: this.drawCalls,
@@ -359,10 +366,7 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		if (this.rafId !== null) {
-			cancelAnimationFrame(this.rafId);
-			this.rafId = null;
-		}
+		this.clearRaf();
 		this.unsubSceneInvalidate?.();
 		this.unsubSceneInvalidate = null;
 		this.surfaces.clear();
@@ -371,6 +375,7 @@ export class LiquidGlassRenderer implements GlassRenderBackend {
 			this.activeGpuScene?.dispose?.(this.glRes.gl);
 			this.activeGpuScene = null;
 			this.fboPool.release(this.glRes.gl);
+			this.kawasePool.release(this.glRes.gl);
 			this.staticState = releaseStaticTexture(this.glRes.gl, this.staticState);
 			disposeGlassGlResources(this.glRes);
 			const ext = this.glRes.gl.getExtension('WEBGL_lose_context');

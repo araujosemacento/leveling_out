@@ -14,7 +14,10 @@ import {
 	GLASS_FRAG_GL1,
 	GLASS_FRAG_GL2,
 	GLASS_VERT_GL1,
-	GLASS_VERT_GL2
+	GLASS_VERT_GL2,
+	KAWASE_DOWN_FRAG_GL2,
+	KAWASE_UP_FRAG_GL2,
+	KAWASE_VERT_GL2
 } from './shaders';
 import type {
 	GlassOpticsConfig,
@@ -37,6 +40,8 @@ export interface GlassGlResources {
 	isWebGL2: boolean;
 	backdropProg: CompiledProgram;
 	glassProg: CompiledProgram;
+	kawaseDownProg: CompiledProgram | null;
+	kawaseUpProg: CompiledProgram | null;
 	quadBuffer: WebGLBuffer;
 	snellLutTex: WebGLTexture;
 	backdropVao: WebGLVertexArrayObject | null;
@@ -71,12 +76,13 @@ export function createGlassGlResources(canvas: HTMLCanvasElement): GlassGlResour
 	const glassProg = isGL2
 		? linkProgram(gl, GLASS_VERT_GL2, GLASS_FRAG_GL2, [
 				'uTex',
+				'uBlurTex',
 				'uSnellLut',
 				'uInvStageSize',
 				'uSaturate',
 				'uBrightness',
 				'uRimColor',
-				'uUseMipmap'
+				'uHasBlurTex'
 			])
 		: linkProgram(gl, GLASS_VERT_GL1, GLASS_FRAG_GL1, [
 				'uTex',
@@ -95,12 +101,26 @@ export function createGlassGlResources(canvas: HTMLCanvasElement): GlassGlResour
 				'uTintBottom',
 				'uRimColor'
 			]);
+	const kawaseDownProg = isGL2
+		? linkProgram(gl, KAWASE_VERT_GL2, KAWASE_DOWN_FRAG_GL2, ['uTex', 'uHalfPixel', 'uOffset'])
+		: null;
+	const kawaseUpProg = isGL2
+		? linkProgram(gl, KAWASE_VERT_GL2, KAWASE_UP_FRAG_GL2, ['uTex', 'uHalfPixel', 'uOffset'])
+		: null;
 
 	const quadBuffer = gl.createBuffer();
 	const snellLutTex = createSnellLutTexture(gl, isGL2);
-	if (!backdropProg || !glassProg || !quadBuffer || !snellLutTex) {
+	if (
+		!backdropProg ||
+		!glassProg ||
+		(isGL2 && (!kawaseDownProg || !kawaseUpProg)) ||
+		!quadBuffer ||
+		!snellLutTex
+	) {
 		if (backdropProg) gl.deleteProgram(backdropProg.program);
 		if (glassProg) gl.deleteProgram(glassProg.program);
+		if (kawaseDownProg) gl.deleteProgram(kawaseDownProg.program);
+		if (kawaseUpProg) gl.deleteProgram(kawaseUpProg.program);
 		if (quadBuffer) gl.deleteBuffer(quadBuffer);
 		if (snellLutTex) gl.deleteTexture(snellLutTex);
 		return null;
@@ -121,6 +141,8 @@ export function createGlassGlResources(canvas: HTMLCanvasElement): GlassGlResour
 		if (!backdropVao || !glassVao || !glassInstBuffer) {
 			glCtx2.deleteProgram(backdropProg.program);
 			glCtx2.deleteProgram(glassProg.program);
+			if (kawaseDownProg) glCtx2.deleteProgram(kawaseDownProg.program);
+			if (kawaseUpProg) glCtx2.deleteProgram(kawaseUpProg.program);
 			glCtx2.deleteBuffer(quadBuffer);
 			glCtx2.deleteTexture(snellLutTex);
 			if (backdropVao) glCtx2.deleteVertexArray(backdropVao);
@@ -159,6 +181,8 @@ export function createGlassGlResources(canvas: HTMLCanvasElement): GlassGlResour
 		isWebGL2: isGL2,
 		backdropProg,
 		glassProg,
+		kawaseDownProg,
+		kawaseUpProg,
 		quadBuffer,
 		snellLutTex,
 		backdropVao,
@@ -171,6 +195,8 @@ export function disposeGlassGlResources(res: GlassGlResources): void {
 	const { gl } = res;
 	gl.deleteProgram(res.backdropProg.program);
 	gl.deleteProgram(res.glassProg.program);
+	if (res.kawaseDownProg) gl.deleteProgram(res.kawaseDownProg.program);
+	if (res.kawaseUpProg) gl.deleteProgram(res.kawaseUpProg.program);
 	gl.deleteBuffer(res.quadBuffer);
 	gl.deleteTexture(res.snellLutTex);
 	if (res.isWebGL2) {

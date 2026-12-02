@@ -122,14 +122,13 @@ export function createSnellLutTexture(gl: AnyWebGLContext, isWebGL2: boolean): W
 }
 
 /**
- * Gerencia o FBO e textura da cena GPU, com suporte a mipmaps nativos no WebGL2 e liberação explícita.
+ * Gerencia o FBO e textura da cena GPU com liberação explícita.
  */
 export class SceneFramebufferPool {
 	private fbo: WebGLFramebuffer | null = null;
 	private tex: WebGLTexture | null = null;
 	private width = 0;
 	private height = 0;
-	private mipmapped = false;
 
 	get allocated(): boolean {
 		return this.fbo !== null && this.tex !== null && this.width > 0 && this.height > 0;
@@ -139,15 +138,11 @@ export class SceneFramebufferPool {
 		return this.tex;
 	}
 
-	get hasMipmaps(): boolean {
-		return this.mipmapped;
-	}
-
 	ensure(
 		gl: AnyWebGLContext,
 		width: number,
 		height: number
-	): { fbo: WebGLFramebuffer; texture: WebGLTexture } | null {
+	): { fbo: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null {
 		const targetW = Math.max(2, width);
 		const targetH = Math.max(2, height);
 
@@ -183,20 +178,9 @@ export class SceneFramebufferPool {
 			}
 			this.width = targetW;
 			this.height = targetH;
-			this.mipmapped = false;
 		}
 
-		return { fbo: this.fbo, texture: this.tex };
-	}
-
-	generateMipmaps(gl: AnyWebGLContext, isWebGL2: boolean): void {
-		if (!isWebGL2 || !this.tex) return;
-		gl.bindTexture(gl.TEXTURE_2D, this.tex);
-		if (!this.mipmapped) {
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-			this.mipmapped = true;
-		}
-		gl.generateMipmap(gl.TEXTURE_2D);
+		return { fbo: this.fbo, texture: this.tex, width: this.width, height: this.height };
 	}
 
 	release(gl: AnyWebGLContext | null): void {
@@ -208,7 +192,6 @@ export class SceneFramebufferPool {
 		this.tex = null;
 		this.width = 0;
 		this.height = 0;
-		this.mipmapped = false;
 	}
 
 	resetHandles(): void {
@@ -216,6 +199,62 @@ export class SceneFramebufferPool {
 		this.tex = null;
 		this.width = 0;
 		this.height = 0;
-		this.mipmapped = false;
+	}
+}
+
+export interface KawaseTargets {
+	half: { fbo: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number };
+	quarter: { fbo: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number };
+	eighth: { fbo: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null;
+}
+
+/**
+ * Pool de FBOs reduzidos (1/2x, 1/4x e 1/8x sob demanda) para Dual Kawase Blur.
+ */
+export class KawaseBlurPool {
+	private half = new SceneFramebufferPool();
+	private quarter = new SceneFramebufferPool();
+	private eighth = new SceneFramebufferPool();
+
+	get allocated(): boolean {
+		return this.half.allocated || this.quarter.allocated || this.eighth.allocated;
+	}
+
+	ensure(
+		gl: AnyWebGLContext,
+		srcW: number,
+		srcH: number,
+		useEighth: boolean
+	): KawaseTargets | null {
+		const half = this.half.ensure(gl, Math.round(srcW / 2), Math.round(srcH / 2));
+		const quarter = this.quarter.ensure(gl, Math.round(srcW / 4), Math.round(srcH / 4));
+		if (!half || !quarter) return null;
+
+		let eighth: {
+			fbo: WebGLFramebuffer;
+			texture: WebGLTexture;
+			width: number;
+			height: number;
+		} | null = null;
+		if (useEighth) {
+			eighth = this.eighth.ensure(gl, Math.round(srcW / 8), Math.round(srcH / 8));
+			if (!eighth) return null;
+		} else {
+			this.eighth.release(gl);
+		}
+
+		return { half, quarter, eighth };
+	}
+
+	release(gl: AnyWebGLContext | null): void {
+		this.half.release(gl);
+		this.quarter.release(gl);
+		this.eighth.release(gl);
+	}
+
+	resetHandles(): void {
+		this.half.resetHandles();
+		this.quarter.resetHandles();
+		this.eighth.resetHandles();
 	}
 }

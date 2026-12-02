@@ -1,3 +1,4 @@
+import { runDualKawaseBlur } from './gl-kawase';
 import {
 	INSTANCE_FLOATS,
 	packGlassInstances,
@@ -7,6 +8,7 @@ import {
 import {
 	createClampLinearTexture,
 	type AnyWebGLContext,
+	type KawaseBlurPool,
 	type SceneFramebufferPool
 } from './gl-utils';
 import {
@@ -26,9 +28,14 @@ import type {
 
 export interface StaticTextureState {
 	tex: WebGLTexture | null;
-	mipmapped: boolean;
+	texW: number;
+	texH: number;
 	lastKey: string;
 	dirty: boolean;
+}
+
+export function emptyStaticState(): StaticTextureState {
+	return { tex: null, texW: 0, texH: 0, lastKey: '', dirty: true };
 }
 
 export function buildRendererStats(params: {
@@ -36,6 +43,7 @@ export function buildRendererStats(params: {
 	backend: GlassBackendKind;
 	isGpuScene: boolean;
 	fboPool: SceneFramebufferPool;
+	kawasePool: KawaseBlurPool;
 	staticState: StaticTextureState;
 	surfaceCount: number;
 	drawCalls: number;
@@ -56,12 +64,6 @@ export function buildRendererStats(params: {
 				? 'canvas2d'
 				: 'none';
 	const fboScale = clampFboScale(params.fboScale);
-	const hasMipmaps =
-		activeKind === 'gpu'
-			? params.fboPool.hasMipmaps
-			: activeKind === 'canvas2d'
-				? params.staticState.mipmapped
-				: false;
 	return {
 		ready: params.ready,
 		backend: params.backend,
@@ -79,7 +81,7 @@ export function buildRendererStats(params: {
 			dpr: params.dpr,
 			activeKind,
 			fboScale,
-			hasMipmaps
+			hasKawase: params.kawasePool.allocated
 		}),
 		visible: params.visible
 	};
@@ -90,7 +92,7 @@ export function releaseStaticTexture(
 	state: StaticTextureState
 ): StaticTextureState {
 	if (state.tex) gl.deleteTexture(state.tex);
-	return { tex: null, mipmapped: false, lastKey: '', dirty: true };
+	return { tex: null, texW: 0, texH: 0, lastKey: '', dirty: true };
 }
 
 export function drawGpuSceneToFbo(
@@ -125,7 +127,6 @@ export function drawGpuSceneToFbo(
 	});
 	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	gl.activeTexture(gl.TEXTURE0);
-	pool.generateMipmaps(gl, isWebGL2);
 	return { calls, texture: target.texture };
 }
 
@@ -144,7 +145,7 @@ export function uploadCanvasBackdropTexture(
 		return { ...state, uploaded: false };
 	}
 
-	const { gl, isWebGL2 } = res;
+	const { gl } = res;
 	const tex = state.tex ?? createClampLinearTexture(gl);
 	if (!tex) {
 		return { ...state, tex: null, uploaded: false };
@@ -158,7 +159,6 @@ export function uploadCanvasBackdropTexture(
 		return { ...state, tex, uploaded: false };
 	}
 
-	let mipmapped = state.tex ? state.mipmapped : false;
 	let uploaded = false;
 	const scratch = document.createElement('canvas');
 	scratch.width = texW;
@@ -170,11 +170,6 @@ export function uploadCanvasBackdropTexture(
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, tex);
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scratch);
-		if (isWebGL2) {
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-			gl.generateMipmap(gl.TEXTURE_2D);
-			mipmapped = true;
-		}
 		uploaded = true;
 	}
 	scratch.width = 0;
@@ -182,7 +177,8 @@ export function uploadCanvasBackdropTexture(
 
 	return {
 		tex,
-		mipmapped,
+		texW,
+		texH,
 		lastKey: texKey,
 		dirty: false,
 		uploaded
@@ -210,12 +206,12 @@ export function drawGlassPass(
 	res: GlassGlResources,
 	opts: {
 		sceneTexture: WebGLTexture;
+		blurTexture: WebGLTexture | null;
 		surfaces: Iterable<SurfaceDrawEntry>;
 		optics: GlassOpticsConfig;
 		theme: GlassTheme;
 		stageCssW: number;
 		stageCssH: number;
-		hasMipmaps: boolean;
 		instanceData: Float32Array<ArrayBuffer>;
 		instanceCapacity: number;
 	}
@@ -253,7 +249,10 @@ export function drawGlassPass(
 		}
 
 		const gl2 = gl as WebGL2RenderingContext;
-		gl2.uniform1f(glassProg.uniforms.uUseMipmap, opts.hasMipmaps ? 1 : 0);
+		gl2.activeTexture(gl2.TEXTURE2);
+		gl2.bindTexture(gl2.TEXTURE_2D, opts.blurTexture ?? opts.sceneTexture);
+		gl2.uniform1i(glassProg.uniforms.uBlurTex, 2);
+		gl2.uniform1f(glassProg.uniforms.uHasBlurTex, opts.blurTexture ? 1 : 0);
 		gl2.bindVertexArray(res.glassVao);
 		gl2.bindBuffer(gl2.ARRAY_BUFFER, res.glassInstBuffer);
 		const requiredCap = Math.floor(packed.data.length / INSTANCE_FLOATS);
@@ -296,4 +295,63 @@ export function drawGlassPass(
 	}
 	gl.activeTexture(gl.TEXTURE0);
 	return { calls, instanceData: opts.instanceData, instanceCapacity: opts.instanceCapacity };
+}
+
+export function composeGlassFrame(
+	res: GlassGlResources,
+	kawasePool: KawaseBlurPool,
+	opts: {
+		activeTexture: WebGLTexture;
+		srcW: number;
+		srcH: number;
+		canvasW: number;
+		canvasH: number;
+		glassActive: boolean;
+		surfaces: Iterable<SurfaceDrawEntry>;
+		optics: GlassOpticsConfig;
+		theme: GlassTheme;
+		stageCssW: number;
+		stageCssH: number;
+		instanceData: Float32Array<ArrayBuffer>;
+		instanceCapacity: number;
+	}
+): { calls: number; instanceData: Float32Array<ArrayBuffer>; instanceCapacity: number } {
+	let calls = 0;
+	let blurTexture: WebGLTexture | null = null;
+	if (opts.glassActive) {
+		const kawase = runDualKawaseBlur(res, kawasePool, {
+			sourceTex: opts.activeTexture,
+			srcW: opts.srcW,
+			srcH: opts.srcH,
+			blur: opts.optics.blur
+		});
+		calls += kawase.calls;
+		blurTexture = kawase.blurTex;
+	} else {
+		kawasePool.release(res.gl);
+	}
+	res.gl.viewport(0, 0, opts.canvasW, opts.canvasH);
+	drawBackdropBlit(res, opts.activeTexture);
+	calls += 1;
+
+	let instanceData = opts.instanceData;
+	let instanceCapacity = opts.instanceCapacity;
+	if (opts.glassActive) {
+		const pass = drawGlassPass(res, {
+			sceneTexture: opts.activeTexture,
+			blurTexture,
+			surfaces: opts.surfaces,
+			optics: opts.optics,
+			theme: opts.theme,
+			stageCssW: opts.stageCssW,
+			stageCssH: opts.stageCssH,
+			instanceData,
+			instanceCapacity
+		});
+		calls += pass.calls;
+		instanceData = pass.instanceData;
+		instanceCapacity = pass.instanceCapacity;
+	}
+	if (res.isWebGL2) (res.gl as WebGL2RenderingContext).bindVertexArray(null);
+	return { calls, instanceData, instanceCapacity };
 }

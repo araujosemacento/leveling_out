@@ -263,7 +263,7 @@ export function applySurfaceOffset(
 }
 
 /**
- * Estima a VRAM dos buffers gerenciados pelo motor (textura de cena ativa + mipmaps quando ativos).
+ * Estima a VRAM dos buffers gerenciados pelo motor (textura de cena ativa + FBOs Kawase quando ativos).
  */
 export function estimateRendererVramMb(params: {
 	stageCssW: number;
@@ -271,24 +271,24 @@ export function estimateRendererVramMb(params: {
 	dpr: number;
 	activeKind: 'gpu' | 'canvas2d' | 'none';
 	fboScale: number;
-	hasMipmaps: boolean;
+	hasKawase: boolean;
 }): number {
 	const w = Math.max(1, params.stageCssW);
 	const h = Math.max(1, params.stageCssH);
 	const dpr = Math.min(2, Math.max(1, params.dpr));
-	const mipFactor = params.hasMipmaps ? 4 / 3 : 1;
+	const kawaseFactor = params.hasKawase ? 1 + 21 / 64 : 1;
 	let bytes = 0;
 
 	if (params.activeKind === 'gpu') {
 		const fboScale = clampFboScale(params.fboScale);
 		const texW = Math.max(2, Math.round(w * dpr * fboScale));
 		const texH = Math.max(2, Math.round(h * dpr * fboScale));
-		bytes = texW * texH * 4 * mipFactor;
+		bytes = texW * texH * 4 * kawaseFactor;
 	} else if (params.activeKind === 'canvas2d') {
 		const staticDpr = Math.min(dpr, 1.5);
 		const texW = Math.max(2, Math.round(w * staticDpr));
 		const texH = Math.max(2, Math.round(h * staticDpr));
-		bytes = texW * texH * 4 * mipFactor;
+		bytes = texW * texH * 4 * kawaseFactor;
 	}
 
 	return Number((bytes / (1024 * 1024)).toFixed(2));

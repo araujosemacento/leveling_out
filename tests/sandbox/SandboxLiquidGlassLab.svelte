@@ -99,9 +99,9 @@
 			detail: '1 bolhas instanciadas + 1 blit + 1 vidros instanciados'
 		},
 		{
-			label: 'LUT & Mipmap',
-			target: '0 atan/asin GPU',
-			detail: 'Snell LUT 1D (128px) e blur por mipmap nativo'
+			label: 'LUT & Dual Kawase',
+			target: 'Blur Liso 1/8x',
+			detail: 'Snell LUT 1D (128px) e Dual Kawase FBO (1/2..1/8x)'
 		},
 		{
 			label: 'Memória Exclusiva',

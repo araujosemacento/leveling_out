@@ -17,6 +17,57 @@ void main() {
 }
 `;
 
+export const KAWASE_VERT_GL2 = `#version 300 es
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos;
+  gl_Position = vec4(aPos.x * 2.0 - 1.0, aPos.y * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+export const KAWASE_DOWN_FRAG_GL2 = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uHalfPixel;
+uniform float uOffset;
+out vec4 fragColor;
+void main() {
+  vec2 off = uHalfPixel * uOffset;
+  vec3 sum = texture(uTex, vUv).rgb * 4.0;
+  sum += texture(uTex, clamp(vUv - off, vec2(0.001), vec2(0.999))).rgb;
+  sum += texture(uTex, clamp(vUv + off, vec2(0.001), vec2(0.999))).rgb;
+  sum += texture(uTex, clamp(vUv + vec2(off.x, -off.y), vec2(0.001), vec2(0.999))).rgb;
+  sum += texture(uTex, clamp(vUv - vec2(off.x, -off.y), vec2(0.001), vec2(0.999))).rgb;
+  fragColor = vec4(sum * 0.125, 1.0);
+}
+`;
+
+export const KAWASE_UP_FRAG_GL2 = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uHalfPixel;
+uniform float uOffset;
+out vec4 fragColor;
+void main() {
+  vec2 off = uHalfPixel * uOffset;
+  vec3 sum =
+    texture(uTex, clamp(vUv + vec2(-off.x * 2.0, 0.0), vec2(0.001), vec2(0.999))).rgb +
+    texture(uTex, clamp(vUv + vec2(off.x * 2.0, 0.0), vec2(0.001), vec2(0.999))).rgb +
+    texture(uTex, clamp(vUv + vec2(0.0, off.y * 2.0), vec2(0.001), vec2(0.999))).rgb +
+    texture(uTex, clamp(vUv + vec2(0.0, -off.y * 2.0), vec2(0.001), vec2(0.999))).rgb;
+  sum += (
+    texture(uTex, clamp(vUv + vec2(-off.x, off.y), vec2(0.001), vec2(0.999))).rgb +
+    texture(uTex, clamp(vUv + vec2(off.x, off.y), vec2(0.001), vec2(0.999))).rgb +
+    texture(uTex, clamp(vUv + vec2(off.x, -off.y), vec2(0.001), vec2(0.999))).rgb +
+    texture(uTex, clamp(vUv + vec2(-off.x, -off.y), vec2(0.001), vec2(0.999))).rgb
+  ) * 2.0;
+  fragColor = vec4(sum / 12.0, 1.0);
+}
+`;
+
 export const GLASS_VERT_GL2 = `#version 300 es
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aRect;
@@ -54,12 +105,13 @@ flat in vec4 vTintTop;
 flat in vec4 vTintBottom;
 
 uniform sampler2D uTex;
+uniform sampler2D uBlurTex;
 uniform sampler2D uSnellLut;
 uniform vec2 uInvStageSize;
 uniform float uSaturate;
 uniform float uBrightness;
 uniform vec4 uRimColor;
-uniform float uUseMipmap;
+uniform float uHasBlurTex;
 
 out vec4 fragColor;
 
@@ -91,17 +143,23 @@ vec2 lensDisp(vec2 p, vec2 size, float radius, float bevel, float sdf) {
   return n * bend;
 }
 
-vec3 sampleRefracted(vec2 uvBase, vec2 disp, float scale, float chroma, float lod, bool isBevel) {
+vec3 sampleScene(vec2 uv, float blurMix) {
+  if (blurMix <= 0.001) return texture(uTex, uv).rgb;
+  if (blurMix >= 0.999) return texture(uBlurTex, uv).rgb;
+  return mix(texture(uTex, uv).rgb, texture(uBlurTex, uv).rgb, blurMix);
+}
+
+vec3 sampleRefracted(vec2 uvBase, vec2 disp, float scale, float chroma, float blurMix, bool isBevel) {
   if (!isBevel) {
-    return textureLod(uTex, clamp(uvBase, vec2(0.001), vec2(0.999)), lod).rgb;
+    return sampleScene(clamp(uvBase, vec2(0.001), vec2(0.999)), blurMix);
   }
   vec2 rUv = clamp(uvBase + (disp * scale * (1.0 + chroma)) * uInvStageSize, vec2(0.001), vec2(0.999));
   vec2 gUv = clamp(uvBase + (disp * scale) * uInvStageSize, vec2(0.001), vec2(0.999));
   vec2 bUv = clamp(uvBase + (disp * scale * (1.0 - chroma)) * uInvStageSize, vec2(0.001), vec2(0.999));
   return vec3(
-    textureLod(uTex, rUv, lod).r,
-    textureLod(uTex, gUv, lod).g,
-    textureLod(uTex, bUv, lod).b
+    sampleScene(rUv, blurMix).r,
+    sampleScene(gUv, blurMix).g,
+    sampleScene(bUv, blurMix).b
   );
 }
 
@@ -121,25 +179,8 @@ void main() {
   vec2 disp = lensDisp(p, size, r, bevel, sdf);
   bool isBevel = dot(disp, disp) > 1e-6;
 
-  vec3 col;
-  if (uUseMipmap > 0.5) {
-    float lod = blur > 0.01 ? clamp(blur * 0.25, 0.0, 3.5) : 0.0;
-    col = sampleRefracted(vStageUv, disp, scale, chroma, lod, isBevel);
-  } else {
-    col = sampleRefracted(vStageUv, disp, scale, chroma, 0.0, isBevel);
-    if (blur > 0.01) {
-      float b = blur * 0.85;
-      vec2 stepDiag1 = vec2(b, b) * uInvStageSize;
-      vec2 stepDiag2 = vec2(b, -b) * uInvStageSize;
-      col = (
-        col * 2.0 +
-        sampleRefracted(vStageUv + stepDiag1, disp, scale, chroma, 0.0, isBevel) +
-        sampleRefracted(vStageUv - stepDiag1, disp, scale, chroma, 0.0, isBevel) +
-        sampleRefracted(vStageUv + stepDiag2, disp, scale, chroma, 0.0, isBevel) +
-        sampleRefracted(vStageUv - stepDiag2, disp, scale, chroma, 0.0, isBevel)
-      ) / 6.0;
-    }
-  }
+  float blurMix = uHasBlurTex > 0.5 ? smoothstep(0.0, 1.5, blur) : 0.0;
+  vec3 col = sampleRefracted(vStageUv, disp, scale, chroma, blurMix, isBevel);
 
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(lum), col, uSaturate) * uBrightness;
