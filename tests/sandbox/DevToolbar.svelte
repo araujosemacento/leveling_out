@@ -11,6 +11,7 @@
 		PRESET_SEQUENCE,
 		type SandboxPresetDefinition,
 		type SandboxPresetId,
+		type SandboxViewMode,
 		projectSnapshotForPlayer
 	} from './presets';
 
@@ -30,9 +31,10 @@
 	import IconPause from '~icons/lucide/pause';
 	import IconPlay from '~icons/lucide/play';
 	import IconTarget from '~icons/lucide/target';
+	import IconSparkles from '~icons/lucide/sparkles';
 
 	interface Props {
-		viewMode?: 'route' | 'lab' | 'split';
+		viewMode?: SandboxViewMode;
 	}
 
 	let { viewMode = $bindable('route') }: Props = $props();
@@ -114,6 +116,9 @@
 		} else if (e.key === 'p' || e.key === 'P') {
 			e.preventDefault();
 			sandboxController.autoAdvanceReveal = !sandboxController.autoAdvanceReveal;
+		} else if (e.key === 'g' || e.key === 'G') {
+			e.preventDefault();
+			viewMode = viewMode === 'glass' ? 'route' : 'glass';
 		}
 	}
 
@@ -230,7 +235,7 @@
 
 			<div class="flex items-center gap-2">
 				<span class="hidden font-mono text-[10px] text-text-muted md:inline">
-					Atalhos: [ ] Presets / 1..5 POV / R Repetir / P Auto-Avanço
+					Atalhos: [ ] Presets / 1..5 POV / R Repetir / P Auto-Avanço / G Vidro
 				</span>
 
 				<button
@@ -478,6 +483,19 @@
 						>
 							<span>Laboratório Rodada</span>
 							<IconSliders class="h-3.5 w-3.5" />
+						</button>
+
+						<button
+							type="button"
+							aria-pressed={viewMode === 'glass'}
+							onclick={() => (viewMode = 'glass')}
+							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs {viewMode ===
+							'glass'
+								? 'bg-accent font-bold text-text-on-primary'
+								: 'border border-border-subtle bg-bg-base text-text-primary hover:border-accent/40'}"
+						>
+							<span>Mockup Vidro</span>
+							<IconSparkles class="h-3.5 w-3.5" />
 						</button>
 					</div>
 

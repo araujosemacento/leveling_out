@@ -7,6 +7,8 @@ import type {
 	SpectrumCard
 } from '$lib/engine/types';
 
+export type SandboxViewMode = 'route' | 'split' | 'lab' | 'glass';
+
 export interface SandboxPlayerInfo {
 	id: string;
 	nome: string;

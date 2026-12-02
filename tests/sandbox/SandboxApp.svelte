@@ -7,11 +7,12 @@
 	import TestTube from '$lib/components/TestTube.svelte';
 	import DevToolbar from './DevToolbar.svelte';
 	import SandboxRoundLab from './SandboxRoundLab.svelte';
+	import SandboxLiquidGlassLab from './SandboxLiquidGlassLab.svelte';
 	import RoomPage from '../../src/routes/[sala]/+page.svelte';
-	import { projectSnapshotForPlayer, SANDBOX_PLAYERS } from './presets';
+	import { projectSnapshotForPlayer, SANDBOX_PLAYERS, type SandboxViewMode } from './presets';
 	import { sandboxController } from './mocks/mock-game-socket';
 
-	let viewMode = $state<'route' | 'lab' | 'split'>('route');
+	let viewMode = $state<SandboxViewMode>('route');
 	let rawSnapshot = $state(sandboxController.rawSnapshot);
 	let animationNonce = $state(sandboxController.animationNonce);
 
@@ -128,10 +129,12 @@
 			{#key animationNonce}
 				<RoomPage data={{ roomCode: 'SALA-DEV' }} params={{ sala: 'SALA-DEV' }} />
 			{/key}
-		{:else}
+		{:else if viewMode === 'lab'}
 			{#key animationNonce}
 				<SandboxRoundLab />
 			{/key}
+		{:else if viewMode === 'glass'}
+			<SandboxLiquidGlassLab />
 		{/if}
 	</main>
 </div>

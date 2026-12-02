@@ -1,0 +1,59 @@
+---
+name: liquid-glass-refraction
+description: >-
+  Implements refractive liquid-glass surfaces (SDF rounded-rect bevel, Snell's law
+  bending, RGB chromatic aberration, Single-Context Shared WebGL shader and Chromium
+  SVG feDisplacementMap engines, plus recessed CSS glass wells and frosted pill
+  overlays) modeled after getumbrel/umbrel packages/ui and enhanced for production
+  performance. Use when building, porting, or tuning refractive glass or
+  liquid-glass UI surfaces in web apps.
+---
+
+# Liquid Glass Refraction
+
+Production recipe for refractive liquid-glass surfaces combining a physical border bevel lens (SDF + Snell's law + RGB chromatic dispersion) with recessed CSS inner wells and frosted overlays.
+
+## Architecture Selection
+
+1. **Composable Single-Context Shared WebGL (`<GlassStage>` + `<GlassSurface preset="hud|panel|dock|pill">`):**
+   - Allocate **exactly 1 WebGL1 context** on a stage-level `<canvas>` rather than one context per glass widget (avoiding the browser 8 to 16 context limit).
+   - Render Pass 1 (stage backdrop texture `uTex`, re-uploaded only when theme, preset, or stage size changes) and Pass 2 (one unit quad per registered DOM surface via `uniform vec4 uRect` and per-preset multipliers).
+   - **Optimized GLSL Fragment Shader:** use compile-time `const float MAX_BEND = 0.7453559925`, evaluate `lensDisp()` **only once per fragment** (not inside the blur loop), use a **single-fetch fast path** in the flat interior (`!isBevel`, avoiding 3x RGB texture reads across ~80% of the surface), apply `smoothstep` anti-aliasing on SDF corners, and calibrate Light/Dark Fresnel rims.
+   - **Zero-Reflow Dragging:** call `setSurfaceOffset(el, dx, dy)` against a cached `baseRect` instead of querying `getBoundingClientRect()` on every `pointermove`.
+   - **Lifecycle & Idle Power:** drive rendering on demand via coalesced `requestAnimationFrame` (`0%` idle GPU), pause via `IntersectionObserver` + `document.visibilitychange`, and recover `webglcontextlost`/`webglcontextrestored`.
+   - **Sibling Hotpath Rule:** never disable demand-driven WebGL when dragging sibling controls (e.g., an adjacent slider): steady-state glass draws `0` WebGL frames during sibling updates, whereas toggling WebGL off causes visual flicker and 2 extra redraws (`pauseOnDrag` anti-pattern).
+2. **Universal CSS Fallback (`Ótica CSS`) & Accessibility (`prefers-reduced-transparency`):**
+   - When WebGL is unavailable or disabled, degrade to warm `color-mix` translucent tints + `backdrop-filter: blur(...) saturate(...) brightness(...)` + asymmetric inset highlights.
+   - Under `@media (prefers-reduced-transparency: reduce)` and `(prefers-contrast: more)`, strip `backdrop-filter` / WebGL glass passes and render opaque surface tokens.
+3. **Why SVG `<feDisplacementMap>` Is Secondary:**
+   - Avoid using a single fixed-size `filterUnits="userSpaceOnUse"` SVG filter across panels of varying dimensions: it introduces clipping seams, 8-bit PNG displacement banding, washed-out Light-mode edges from `<feBlend mode="screen">`, and lacks Safari/Firefox support.
+
+## Layer Stack (`position: relative; isolation: isolate`)
+
+1. Shared stage WebGL `<canvas>` (`z-0`, DPR capped at `2`) OR per-element CSS optical backdrop (`-z-10`).
+2. Transparent passthrough (WebGL mode) or CSS blur/tint layer (`-z-10`) with permanent `transition: none` to prevent global CSS transition leaks.
+3. Specular rim (`shine`): `0.5px solid` highlight border plus asymmetric inset highlights.
+4. Foreground content (`children`).
+5. Inner sub-surfaces and static stage labels: use pure CSS recessed glass wells (`.glass-well`) or opaque `.glass-stage-label` without `backdrop-filter`, avoiding nested compositor readbacks above the WebGL canvas.
+
+## Production Performance & Lifecycle Checklist
+
+- **1 shared WebGL context:** Register/unregister DOM elements via `ResizeObserver`; never create per-card WebGL contexts.
+- **Zero-reflow translation:** Cache `baseRect` and apply `applySurfaceOffset` on pointer drag.
+- **Zero nested compositor readbacks:** Keep static labels and inner wells free of `backdrop-filter` while WebGL is active.
+- **Target budgets:** `1` shared WebGL context (0% idle GPU), `< 4 KB` gzipped added JS/CSS, `INP <= 50ms`, `CLS = 0.00`, frame render `< 2 ms`.
+
+## Accessibility & Project Constraints
+
+- Support `@media (prefers-reduced-transparency: reduce)`, `@media (prefers-contrast: more)`, and `@media (prefers-reduced-motion: reduce)`.
+- Verify WCAG AA contrast (`4.5:1` body text, `3:1` large text and UI borders).
+- Respect project-specific material boundaries (in `leveling_out`, preserve `.btn-soft-elevated` on action buttons, keep `SpectrumCard.svelte` crisp opaque cardstock with `rounded-none`, and never introduce generic decorative cards, emojis, decorative circular bullets, or em-dash separators).
+
+## Reference Code & Adaptation Matrix
+
+Read [umbrel-extraction.md](./references/umbrel-extraction.md) for:
+
+- Complete file map from `getumbrel/umbrel/packages/ui`
+- Exact SDF + Snell's law math and GLSL vertex/fragment shaders
+- Composable `<GlassStage>` / `<GlassSurface>` upgrades and shader optimizations
+- Production adaptation matrix and performance budgets for `leveling_out`
