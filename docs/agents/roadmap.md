@@ -40,3 +40,12 @@ Este documento registra o histórico consolidado de entregas e os objetivos em a
 - [x] Animação da Revelação Dramática com cálculo de sintonia e preenchimento de placar.
 - [x] Interface de Revanche imediata mantendo a sala e alternando posições.
 - [x] Otimizações táteis e feedback háptico (`navigator.vibrate`) em dispositivos móveis.
+
+---
+
+## Fase 4: Redesign Mobile-First em Quadro Negro e Giz (Em Andamento)
+
+- [x] Remoção do sistema visual legado (`src/lib/glass/`, Soft UI, Light/Dark e arenas antigas) preservando 100% do motor, rede e servidor Go (`ADR-001`, `ADR-002`).
+- [x] Estabelecimento de `CONSTRAINTS.md` mobile-first, tokens de quadro negro (`Playpen Sans`, `Yusei Magic`, `Sniglet`) e prompt de handoff em `docs/handoffs/chalk-ui-iteration.md`.
+- [ ] Implementação visual fiel aos mockups do Figma para `Início`, `Modal Usuário`, `Modal Sala Cheia` e `Lobby`.
+- [ ] Prototipagem no Figma e implementação incremental das telas de partida (`PPT`, `Espectro`, `Dica`, `Palpite`, `Revelação` e `Vitória`).

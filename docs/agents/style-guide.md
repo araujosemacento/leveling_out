@@ -1,67 +1,43 @@
 # Diretrizes de Estilo e Identidade Visual
 
-Este documento detalha o sistema de design, a tipografia oficial, as paletas cromáticas nos temas Light e Dark, as convenções de Tailwind CSS e as restrições visuais estritas do projeto **Leveling Out**.
+Este documento detalha o sistema de design minimalista em **quadro negro e giz**, a tipografia oficial, os tokens de cor mobile-first em `src/routes/layout.css` e as restrições visuais estritas do projeto **Leveling Out** (conforme `ADR-001`).
 
 ---
 
 ## 1. Taxonomia Tipográfica Oficial
 
-O projeto divide sua tipografia em duas categorias complementares:
+O projeto adota uma convenção direta de três famílias manuscritas/orgânicas em giz, mais apoio monospace técnico:
 
-### 1.1. Aplicações Estilizadas (Identidade Bubbly & Amigável)
-
-- **Bagel Fat One:** Título principal, Title Card do jogo, momentos de celebração e aplicações de alto impacto visual onde transmitir carisma e identidade é prioritário.
-- **Capriola:** Subtítulos, pontes de transição entre introdução e blocos textuais e rótulos intermediários.
-
-### 1.2. Aplicações Utilitárias (Legibilidade e Leitura Rápida)
-
-- **SN Pro:** Títulos utilitários, cabeçalhos de regras, avisos pontuais e seções onde o jogador precisa bater o olho e assimilar a instrução de imediato.
-- **Mona Sans:** Textos corridos, explicações conceituais, termos de rodada e métricas.
-
-### 1.3. Apoio Técnico Monospace
-
-- **Fira Code:** Exclusiva para visualização e cópia de códigos de sala (`roomCode`).
+- **`Playpen Sans` (`--font-title` / `font-title`):** Título principal (`Leveling out`), título de modais (`Sala cheia`) e identificador da sala no Lobby.
+- **`Yusei Magic` (`--font-sub` / `font-sub`):** Subtítulos de seções/colunas (`Pato`, `Aleatório`, `Ganso`) e rótulos de botões de ação em giz (`Jogar`, `Iniciar`, `Voltar`).
+- **`Sniglet` (`--font-body` / `font-body`):** Textos corridos, placeholders e valores de inputs (`Sala`, `Usuário`), listas de jogadores, tooltips da `Dica de Ação` e avisos de status.
+- **`Fira Code` (`--font-code` / `font-code`):** Apoio técnico monospace para exibição de códigos de sala quando aplicável.
 
 ---
 
-## 2. Paleta de Cores Oficial e Extrapolações
+## 2. Superfície Única de Quadro Negro e Tokens CSS
 
-A paleta conta com matrizes base e extrapolações semânticas para os temas Light e Dark, espelhadas em `src/routes/layout.css`:
+Não há alternância entre tema claro e tema escuro (`data-theme` e prefixo Tailwind `dark:` são proibidos). Todos os tokens vivem em `src/routes/layout.css` com `color-scheme: dark`:
 
-### 2.1. Tema Light (Padrão)
-
-- **Base:** `--text: #271602`, `--background: #faf4eb`, `--primary: #e2931d`, `--secondary: #e5988b`, `--tertiary: #4bf762`, `--accent: #4c2bb1`
-- **Superfícies:** `--bg-base: #faf4eb`, `--bg-surface: #ffffff`, `--bg-surface-soft: #f4ece0`, `--bg-surface-elevated: #ede2d3`
-- **Bordas:** `--border-subtle: #e5d7c4`, `--border-medium: #d4c0a5`, `--border-strong: #271602`, `--border-accent: #4c2bb1`
-- **Textos:** `--text-primary: #271602`, `--text-muted: #6e563d`, `--text-subtle: #988066`, `--text-on-accent: #ffffff`
-- **Ações:** `--primary-hover: #cc7e12`, `--secondary-hover: #db8576`, `--tertiary-hover: #37df4e`, `--accent-hover: #3c2091`
-
-### 2.2. Tema Dark
-
-- **Base:** `--text: #fdecd8`, `--background: #140e05`, `--primary: #e2931d`, `--secondary: #f06449`, `--tertiary: #08b41f`, `--accent: #704ed4`
-- **Superfícies:** `--bg-base: #140e05`, `--bg-surface: #1e1509`, `--bg-surface-soft: #291e10`, `--bg-surface-elevated: #352717`
-- **Bordas:** `--border-subtle: #3a2b19`, `--border-medium: #4e3a24`, `--border-strong: #fdecd8`, `--border-accent: #704ed4`
-- **Textos:** `--text-primary: #fdecd8`, `--text-muted: #cbb49c`, `--text-subtle: #8e7a63`, `--text-on-accent: #ffffff`, `--text-on-secondary: #140e05`
-- **Ações:** `--primary-hover: #f0a32d`, `--secondary-hover: #f37d65`, `--secondary-soft: #381914`, `--tertiary-hover: #12cc2b`, `--accent-hover: #8666e8`
+- **Fundo e Camadas:**
+  - `--bg-board: #1c1c1c` (`bg-board`): quadro negro principal.
+  - `--bg-board-elevated: #242424` (`bg-board-elevated`): elevação sutil para balões de dica ou menus contextuais.
+  - `--bg-board-overlay: rgba(12, 12, 12, 0.86)` (`bg-board-overlay`): escurecimento de fundo para modais bloqueantes.
+- **Giz e Contraste:**
+  - `--chalk: #ffffff` (`text-chalk`): giz principal (títulos, ações, nomes ativos).
+  - `--chalk-muted: rgba(255, 255, 255, 0.68)` (`text-chalk-muted`): contadores, descrições secundárias e estados de espera.
+  - `--chalk-faint: rgba(255, 255, 255, 0.4)` (`text-chalk-faint`): placeholders de inputs e ações discretas (`+ Entrar`, `+ Sortear`).
+  - `--chalk-line: rgba(255, 255, 255, 0.82)` (`border-chalk-line`): sublinhados de inputs, traços de cabeçalho e divisórias entre colunas.
+  - `--chalk-danger: #fca5a5` (`text-chalk-danger`): alertas de validação e moderação destrutiva (banimento).
 
 ---
 
-## 3. Convenções de Botões, Padrão Soft UI e Utilitários Tailwind v4
+## 3. Padrões de Interação Mobile-First
 
-1. **Padrão Canônico de Ações: Soft UI (Neumorfismo):**
-   - O padrão canônico e obrigatório para botões de ação e submissão na interface é o **Soft UI** (Neumorfismo tátil), implementado pela classe `.btn-soft-elevated` em `src/routes/layout.css`.
-   - **Formato:** Pílula contínua (`rounded-full`) e tipografia utilitária `SN Pro` (`font-util-heading`).
-   - **Superfície e Relevo:** Fundo integrado à base (`var(--bg-base)`), com efeito de relevo extrudado por sombras opostas de luz e sombra (`var(--shadow-neumorph-light)` e `var(--shadow-neumorph-dark)`).
-   - **Afundamento no Clique e Desativação:** Tanto no clique (`:active`) quanto no estado desativado (`:disabled`), o botão assume o relevo rebaixado/afundado na superfície via sombras internas (`inset`), removendo a sombra de projeção e o text-shadow para simular fisicamente que está imóvel e encravado no plano de fundo.
-   - **Posicionamento de Ícones:** Em botões de formulário e ações de envio/criação, o ícone deve ser posicionado estritamente à direita do texto (ex.: `<span>Rótulo</span> <Icon ... />`), com transição sutil no hover (`group-hover:translate-x-0.5` ou `group-hover:scale-110`).
-
-2. **Exceção Deliberada de Design: Cartas de Espectro:**
-   - As **Cartas de Espectro** (`SpectrumCard.svelte`) constituem uma exceção consciente e deliberada ao Soft UI e à regra de não usar cards genéricos.
-   - Foram intencionalmente desenhadas com cantos retos e afiados (`rounded-none`), moldura interna e cantoneiras geométricas em SVG especificamente para evocar a materialidade, rigidez e tangibilidade de cartas físicas colecionáveis de um jogo de mesa real.
-   - Todos os demais botões da mesma tela (como o botão "Confirmar Carta" em `SpectrumArena.svelte`) continuam seguindo obrigatoriamente o padrão Soft UI (`.btn-soft-elevated`).
-
-3. **Integração Tailwind:**
-   - Empregar classes utilitárias do Tailwind v4 (`bg-primary`, `bg-accent`, `bg-bg-surface`, `border-border-subtle`, `text-text-primary`, etc.) mapeadas pelo `@theme` sobre as variáveis CSS, evitando hardcode de cores hexadecimais literais.
+1. **Alvos Táteis (`>= 44px`):** Todos os controles interativos (`<button>`, links de ação e gatilhos de dica/moderação) devem manter área clicável mínima de `44px x 44px` (`min-h-11 min-w-11` ou `.touch-target`).
+2. **Responsividade Sem Scroll Horizontal:** Layout pensado primeiro para `360px` (`grid-cols-1` empilhado, espaçamentos fluidos) escalando para multi-colunas em `md:` (`768px+`), protegido por `min-height: 100dvh` e `overflow-x: clip`.
+3. **Botão em Giz sem Caixa:** Ações principais não usam fundo preenchido nem bordas arredondadas flutuantes; o estado hover/focus destaca um sublinhado em giz animado da esquerda para a direita.
+4. **Acessibilidade de Movimento:** Toda animação decorativa (sublinhado de hover, cursor piscante, abertura de dica) respeita `@media (prefers-reduced-motion: reduce)`.
 
 ---
 
@@ -70,6 +46,7 @@ A paleta conta com matrizes base e extrapolações semânticas para os temas Lig
 É **expressamente proibido** incluir no front-end:
 
 1. **Emojis:** Nenhuma utilização de emojis em títulos, botões, feedbacks, status ou ilustrações.
-2. **Cards:** Não utilizar elementos genéricos com estilo de "card" flutuante ou contêineres decorativos padronizados. Exceção canônica única: Cartas de Espectro (`SpectrumCard.svelte`), desenhadas com cantos retos para emular cartas físicas reais.
-3. **Travessões (–, —) e suas variações:** Proibido o uso de travessões ou hífen como separador de títulos e textos de interface. Utilizar dois-pontos (`:`), barras (`/`), ou fluxo textual contínuo.
+2. **Cards Genéricos:** Não utilizar contêineres decorativos padronizados no formato de card flutuante ou caixas preenchidas.
+3. **Travessões (`–`, `—`) e suas variações:** Proibido o uso de travessões ou hífen como separador de títulos e textos de interface. Utilizar dois-pontos (`:`), barras (`/`) ou fluxo textual contínuo.
 4. **Bullet Points e Indicadores Circulares:** Proibido o uso de caracteres como "●", "○", "•", "▪", "✓", bem como círculos decorativos (`rounded-full` em spans de status ou pings de presença).
+5. **Resíduos de Design Legado:** Proibido reintroduzir WebGL2 Liquid Glass (`$lib/glass`), `.btn-soft-elevated`, `data-theme`, `dark:` ou as fontes aposentadas (`Bagel Fat One`, `Capriola`, `SN Pro`, `Mona Sans`).

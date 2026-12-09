@@ -2,135 +2,58 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { GameEngine, type LobbyTeamChoice, type PptMove } from '$lib/engine';
-	import { haptics } from '$lib/engine/input';
+	import { GameEngine, type GameState, type LobbyTeamChoice } from '$lib/engine';
 	import { validateNickname } from '$lib/engine/input/sanitize';
 	import { GameSocket } from '$lib/network/game-socket';
-
-	import NicknameModal from '$lib/components/NicknameModal.svelte';
-	import RoomHeader from '$lib/components/RoomHeader.svelte';
-	import ScoreBoardHud from '$lib/components/ScoreBoardHud.svelte';
 	import LobbyArena from '$lib/components/LobbyArena.svelte';
-	import PptArena from '$lib/components/PptArena.svelte';
-	import SpectrumArena from '$lib/components/SpectrumArena.svelte';
-	import SpectrumCard from '$lib/components/SpectrumCard.svelte';
-	import TestTube from '$lib/components/TestTube.svelte';
-	import ClueEnvelope from '$lib/components/ClueEnvelope.svelte';
-	import AnalogSlider from '$lib/components/AnalogSlider.svelte';
-	import RevealArena from '$lib/components/RevealArena.svelte';
-	import VictoryArena from '$lib/components/VictoryArena.svelte';
-
-	import IconAlertCircle from '~icons/lucide/alert-circle';
-	import IconCheck from '~icons/lucide/check';
+	import NicknameModal from '$lib/components/NicknameModal.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	let roomCode = $derived(data.roomCode);
 
-	// Estados de ciclo de vida e conectividade
 	type StatusConexao = 'VERIFICANDO' | 'AGUARDANDO_APELIDO' | 'CONECTANDO' | 'CONECTADO' | 'ERRO';
 	let statusConexao = $state<StatusConexao>('VERIFICANDO');
 	let erroIngresso = $state('');
-
 	let rawNickname = $state('');
-
 	let localPlayerId = $state('');
 	let sessionToken = $state('');
 	let playerName = $state('Jogador');
-
 	let copied = $state(false);
 	let avisoTemporario = $state('');
 	let avisoTimeout: ReturnType<typeof setTimeout> | null = null;
 	let isStartingMatch = $state(false);
-
-	// Instância desacoplada da GameEngine
 	let engine = $state<GameEngine | null>(null);
-	let gameState = $state<any>(null);
-
-	// Projeções reativas do Lobby, PPT e Escolha de Espectro via GameEngine
+	let gameState = $state<GameState | null>(null);
 	let lobby = $derived(engine && gameState ? engine.getLobbyProjection(localPlayerId) : null);
-	let pptProjection = $derived(engine && gameState ? engine.getPptProjection(localPlayerId) : null);
-	let spectrumProjection = $derived(
-		engine && gameState ? engine.getSpectrumPickerProjection(localPlayerId) : null
-	);
-	let roleProjection = $derived(
-		engine && gameState ? engine.getRoleProjection(localPlayerId) : null
-	);
-	let roundSpectrumProjection = $derived(
-		engine && gameState ? engine.getSpectrumProjection() : null
-	);
-	let tubeProjection = $derived(
-		engine && gameState ? engine.getTubeProjection(localPlayerId) : null
-	);
-	let scoreProjection = $derived(engine && gameState ? engine.getScoreBoardProjection() : null);
-	let revealProjection = $derived(
-		engine && gameState ? engine.getRevealProjection(localPlayerId) : null
-	);
-	let victoryProjection = $derived(
-		engine && gameState ? engine.getVictoryProjection(localPlayerId) : null
-	);
+
+	const ROUND_PHASE_LABELS: Record<string, string> = {
+		ESCOLHA_CARTA: 'Espectro',
+		ESCOLHA_ESPECTRO: 'Espectro',
+		RODADA_DICA: 'Dica',
+		RODADA_PALPITE: 'Palpite',
+		RODADA_REVELACAO: 'Revelação'
+	};
+
 	let phaseLabel = $derived.by(() => {
-		const fase = gameState?.fase;
-		const rNum = gameState?.rodadaAtual?.numero || 1;
+		const fase = (gameState?.fase as string | undefined) ?? 'LOBBY';
 		if (fase === 'PPT_DISPUTA' || fase === 'PPT_RESULTADO' || fase === 'INICIATIVA') {
 			return 'Iniciativa';
 		}
-		if (fase === 'ESCOLHA_CARTA' || fase === 'ESCOLHA_ESPECTRO') {
-			return `Rodada ${rNum} : Espectro`;
-		}
-		if (fase === 'RODADA_DICA') {
-			return `Rodada ${rNum} : Dica`;
-		}
-		if (fase === 'RODADA_PALPITE') {
-			return `Rodada ${rNum} : Palpite`;
-		}
-		if (fase === 'RODADA_REVELACAO') {
-			return `Rodada ${rNum} : Revelação`;
-		}
-		if (fase === 'VITORIA') {
-			return 'Resultado Final';
-		}
-		return 'Lobby';
+		if (fase === 'VITORIA') return 'Resultado Final';
+		const roundName = ROUND_PHASE_LABELS[fase];
+		return roundName ? `Rodada ${gameState?.rodadaAtual?.numero || 1} : ${roundName}` : 'Lobby';
 	});
 
 	let unsubscribeEngine: (() => void) | null = null;
 	let socket: GameSocket | null = null;
-
-	// Trava otimista para troca de equipe
 	let pendingTeamChoice = $state<{ target: LobbyTeamChoice; timestamp: number } | null>(null);
 	let pendingTeamTimeout: ReturnType<typeof setTimeout> | null = null;
-
-	// Estados reativos da transmissão de dica, palpite analógico e revanche
-	let isSendingClue = $state(false);
-	let hasPlayedClueArrival = $state(false);
-	let sliderValue = $state(50);
-	let isConfirmingGuess = $state(false);
-	let isRequestingRematch = $state(false);
-	let currentRoundNum = $state(1);
-
-	$effect(() => {
-		const rNum = gameState?.rodadaAtual?.numero || 1;
-		if (rNum !== currentRoundNum) {
-			currentRoundNum = rNum;
-			hasPlayedClueArrival = false;
-			sliderValue = 50;
-		}
-	});
-
-	$effect(() => {
-		if (gameState?.rodadaAtual?.palpite !== undefined && gameState?.rodadaAtual?.palpite !== null) {
-			if (!roleProjection?.podeArrastarSlider) {
-				sliderValue = gameState.rodadaAtual.palpite;
-			}
-		}
-	});
 
 	function mostrarAviso(msg: string) {
 		avisoTemporario = msg;
 		if (avisoTimeout) clearTimeout(avisoTimeout);
-		avisoTimeout = setTimeout(() => {
-			avisoTemporario = '';
-		}, 3500);
+		avisoTimeout = setTimeout(() => (avisoTemporario = ''), 3500);
 	}
 
 	onMount(() => {
@@ -140,74 +63,53 @@
 		}
 	});
 
-	onDestroy(() => {
-		pararCiclosDeRede();
-	});
+	onDestroy(pararCiclosDeRede);
 
 	function pararCiclosDeRede() {
-		if (unsubscribeEngine) {
-			unsubscribeEngine();
-			unsubscribeEngine = null;
-		}
-		if (socket) {
-			socket.desconectar();
-			socket = null;
-		}
-		if (avisoTimeout) {
-			clearTimeout(avisoTimeout);
-			avisoTimeout = null;
-		}
-		if (pendingTeamTimeout) {
-			clearTimeout(pendingTeamTimeout);
-			pendingTeamTimeout = null;
-		}
+		unsubscribeEngine?.();
+		unsubscribeEngine = null;
+		socket?.desconectar();
+		socket = null;
+		if (avisoTimeout) clearTimeout(avisoTimeout);
+		if (pendingTeamTimeout) clearTimeout(pendingTeamTimeout);
+		avisoTimeout = null;
+		pendingTeamTimeout = null;
 		pendingTeamChoice = null;
+	}
+
+	function redirecionarComAlerta(motivo: string) {
+		pararCiclosDeRede();
+		for (const key of [
+			'leveling_roomCode',
+			'leveling_playerId',
+			'leveling_sessionToken',
+			'leveling_playerName'
+		]) {
+			window.sessionStorage.removeItem(key);
+		}
+		if (typeof window !== 'undefined') {
+			window.sessionStorage.setItem('leveling_alerta_global', motivo);
+		}
+		goto(resolve('/'));
 	}
 
 	function inicializarSocket() {
 		socket = new GameSocket({
-			onWelcome: (data) => {
-				salvarCredenciaisLocais(data.playerId, data.sessionToken, data.nome || playerName);
+			onWelcome: (w) => {
+				salvarCredenciaisLocais(w.playerId, w.sessionToken, w.nome || playerName);
 				statusConexao = 'CONECTADO';
 			},
 			onSync: (snapshot) => {
 				aplicarSnapshotNaEngine(snapshot);
 				statusConexao = 'CONECTADO';
 			},
-			onSliderStream: (posicao) => {
-				if (engine) {
-					engine.updateSliderPreview(posicao);
-				}
-				if (!roleProjection?.podeArrastarSlider) {
-					sliderValue = posicao;
-				}
-			},
-			onKicked: (motivo) => {
-				pararCiclosDeRede();
-				limparCredenciaisLocais();
-				if (typeof window !== 'undefined') {
-					window.sessionStorage.setItem(
-						'leveling_alerta_global',
-						motivo || 'Você foi expulso da sala pelo anfitrião.'
-					);
-				}
-				goto(resolve('/'));
-			},
-			onBanned: (motivo) => {
-				pararCiclosDeRede();
-				limparCredenciaisLocais();
-				if (typeof window !== 'undefined') {
-					window.sessionStorage.setItem(
-						'leveling_alerta_global',
-						motivo ||
-							'Você foi banido desta sala pelo anfitrião e não poderá retornar deste dispositivo.'
-					);
-				}
-				goto(resolve('/'));
-			},
-			onNotification: (msg) => {
-				mostrarAviso(msg);
-			},
+			onSliderStream: (pos) => engine?.updateSliderPreview(pos),
+			onKicked: (m) => redirecionarComAlerta(m || 'Você foi expulso da sala pelo anfitrião.'),
+			onBanned: (m) =>
+				redirecionarComAlerta(
+					m || 'Você foi banido desta sala pelo anfitrião e não poderá retornar deste dispositivo.'
+				),
+			onNotification: (msg) => mostrarAviso(msg),
 			onError: (msg) => {
 				if (statusConexao === 'CONECTANDO' || statusConexao === 'AGUARDANDO_APELIDO') {
 					erroIngresso = msg;
@@ -227,21 +129,16 @@
 	function verificarSessaoExistente() {
 		statusConexao = 'VERIFICANDO';
 		erroIngresso = '';
-
 		const savedRoom = window.sessionStorage.getItem('leveling_roomCode');
 		const savedPlayerId = window.sessionStorage.getItem('leveling_playerId');
 		const savedToken = window.sessionStorage.getItem('leveling_sessionToken');
 		const savedName = window.sessionStorage.getItem('leveling_playerName');
-
-		if (savedName) {
-			rawNickname = savedName;
-		}
+		if (savedName) rawNickname = savedName;
 
 		if (savedRoom === roomCode && savedPlayerId && savedToken) {
 			localPlayerId = savedPlayerId;
 			sessionToken = savedToken;
 			playerName = savedName || 'Jogador';
-
 			inicializarEngine();
 			socket?.conectar(roomCode, savedPlayerId, savedToken, playerName);
 		} else {
@@ -253,69 +150,41 @@
 		localPlayerId = id;
 		sessionToken = token;
 		playerName = nome;
-
-		if (engine) {
-			engine.setPlayer(id, nome, 'ALEATORIO');
-		}
-
+		engine?.setPlayer(id, nome, 'ALEATORIO');
 		window.sessionStorage.setItem('leveling_roomCode', roomCode);
 		window.sessionStorage.setItem('leveling_playerId', id);
 		window.sessionStorage.setItem('leveling_sessionToken', token);
 		window.sessionStorage.setItem('leveling_playerName', nome);
 	}
 
-	function limparCredenciaisLocais() {
-		window.sessionStorage.removeItem('leveling_roomCode');
-		window.sessionStorage.removeItem('leveling_playerId');
-		window.sessionStorage.removeItem('leveling_sessionToken');
-		window.sessionStorage.removeItem('leveling_playerName');
-	}
-
 	function handleEntrarComApelido(e: SubmitEvent) {
 		e.preventDefault();
-
 		const validation = validateNickname(rawNickname);
 		if (!validation.valido) {
 			erroIngresso = validation.erro ?? 'Nickname inválido';
 			return;
 		}
-
 		if (statusConexao === 'CONECTANDO') return;
-
 		statusConexao = 'CONECTANDO';
 		erroIngresso = '';
-
 		inicializarEngine();
 		const novoId = localPlayerId || 'p_' + crypto.randomUUID().slice(0, 10);
 		localPlayerId = novoId;
 		playerName = validation.sanitizado;
-
 		socket?.conectar(roomCode, novoId, sessionToken, validation.sanitizado);
 	}
 
 	function inicializarEngine() {
 		if (engine) return;
-
 		engine = new GameEngine(roomCode);
-		if (localPlayerId) {
-			engine.setPlayer(localPlayerId, playerName, 'ALEATORIO');
-		}
+		if (localPlayerId) engine.setPlayer(localPlayerId, playerName, 'ALEATORIO');
 		gameState = engine.getState();
-
-		unsubscribeEngine = engine.subscribe((novoEstado) => {
-			gameState = novoEstado;
-		});
+		unsubscribeEngine = engine.subscribe((novoEstado) => (gameState = novoEstado));
 	}
 
 	function aplicarSnapshotNaEngine(snap: any) {
 		if (!engine || !snap) return;
-
-		let equipeFinal: LobbyTeamChoice = 'ALEATORIO';
-		if (pendingTeamChoice) {
-			equipeFinal = pendingTeamChoice.target;
-		}
-
-		// Encaminha snapshot nativo diretamente à engine em conformidade com o WebSocket
+		const equipeFinal: LobbyTeamChoice = pendingTeamChoice ? pendingTeamChoice.target : 'ALEATORIO';
 		engine.reconcileFullSync({
 			codigo: snap.codigo,
 			fase: snap.fase || 'LOBBY',
@@ -330,184 +199,67 @@
 			rodadaAtiva: snap.rodadaAtiva,
 			cartasOpcoes: snap.cartasOpcoes || snap.cartasEspectroOpcoes,
 			historico: snap.historico,
-			jogadores: (snap.jogadores || []).map((j: any) => {
-				const isMe = j.playerId === localPlayerId;
-				const eq = isMe && pendingTeamChoice ? equipeFinal : j.equipe || 'ALEATORIO';
-				return {
-					id: j.playerId,
-					playerId: j.playerId,
-					nome: j.nome,
-					equipe: eq,
-					papel: j.papel || 'ESPECTADOR',
-					isHost: j.isHost || false,
-					isOnline: j.isOnline ?? true
-				};
-			})
+			jogadores: (snap.jogadores || []).map((j: any) => ({
+				id: j.playerId,
+				playerId: j.playerId,
+				nome: j.nome,
+				equipe:
+					j.playerId === localPlayerId && pendingTeamChoice ? equipeFinal : j.equipe || 'ALEATORIO',
+				papel: j.papel || 'ESPECTADOR',
+				isHost: j.isHost || false,
+				isOnline: j.isOnline ?? true
+			}))
 		});
 
-		// Lance privado recebido no snapshot sob medida
-		if (snap.ppt?.meuLance) {
-			engine.setMeuLancePpt(snap.ppt.meuLance);
-		}
-
-		// Limpa trava otimista
+		if (snap.ppt?.meuLance) engine.setMeuLancePpt(snap.ppt.meuLance);
 		if (pendingTeamChoice) {
 			const me = (snap.jogadores || []).find((j: any) => j.playerId === localPlayerId);
-			if (me && me.equipe === pendingTeamChoice.target) {
+			if (me?.equipe === pendingTeamChoice.target) {
 				pendingTeamChoice = null;
 				if (pendingTeamTimeout) clearTimeout(pendingTeamTimeout);
 			}
 		}
-
-		// Espelhamento do slider analógico para espectadores e codificador
-		if (
-			snap.rodadaAtiva?.sliderPosicao !== undefined &&
-			snap.rodadaAtiva?.sliderPosicao !== null &&
-			!roleProjection?.podeArrastarSlider
-		) {
-			sliderValue = snap.rodadaAtiva.sliderPosicao;
-		}
 	}
 
 	function solicitarTrocaEquipe(targetEquipe: LobbyTeamChoice) {
-		if (!lobby || statusConexao !== 'CONECTADO') return;
-		if (lobby.minhaEquipe === targetEquipe) return;
-
+		if (!lobby || statusConexao !== 'CONECTADO' || lobby.minhaEquipe === targetEquipe) return;
 		if (targetEquipe === 'A' && !lobby.podeEscolherPato) {
-			mostrarAviso('A Equipe Pato já atingiu a lotação máxima de 2 integrantes.');
-			return;
+			return mostrarAviso('A Equipe Pato já atingiu o limite de 2 integrantes.');
 		}
 		if (targetEquipe === 'B' && !lobby.podeEscolherGanso) {
-			mostrarAviso('A Equipe Ganso já atingiu a lotação máxima de 2 integrantes.');
-			return;
+			return mostrarAviso('A Equipe Ganso já atingiu o limite de 2 integrantes.');
 		}
-
-		// Trava otimista local
 		if (pendingTeamTimeout) clearTimeout(pendingTeamTimeout);
 		pendingTeamChoice = { target: targetEquipe, timestamp: Date.now() };
-		pendingTeamTimeout = setTimeout(() => {
-			pendingTeamChoice = null;
-		}, 3500);
-
+		pendingTeamTimeout = setTimeout(() => (pendingTeamChoice = null), 3500);
 		socket?.escolherEquipe(targetEquipe);
 	}
 
 	function handleIniciarPartida() {
-		if (!lobby || !lobby.podeIniciarPartida || isStartingMatch || statusConexao !== 'CONECTADO')
-			return;
+		if (!lobby?.podeIniciarPartida || isStartingMatch || statusConexao !== 'CONECTADO') return;
 		isStartingMatch = true;
 		socket?.iniciarPartida();
-		setTimeout(() => {
-			isStartingMatch = false;
-		}, 1000);
+		setTimeout(() => (isStartingMatch = false), 1000);
 	}
 
 	function handleExpulsarJogador(alvoPlayerId: string, alvoNome: string) {
 		if (!lobby?.isHost || statusConexao !== 'CONECTADO') return;
-
-		if (
-			!confirm(
-				`Tem certeza de que deseja expulsar "${alvoNome}" da sala? O jogador poderá se reconectar novamente caso tente.`
-			)
-		) {
-			return;
-		}
-
+		if (!confirm(`Expulsar "${alvoNome}" da sala?`)) return;
 		socket?.expulsarJogador(alvoPlayerId);
 		mostrarAviso(`"${alvoNome}" foi expulso da sala.`);
 	}
 
 	function handleBanirJogador(alvoPlayerId: string, alvoNome: string) {
 		if (!lobby?.isHost || statusConexao !== 'CONECTADO') return;
-
-		if (
-			!confirm(
-				`Tem certeza de que deseja banir "${alvoNome}" da sala? O jogador será banido desta sala enquanto ela estiver aberta e não poderá ingressar do mesmo dispositivo novamente.`
-			)
-		) {
+		if (!confirm(`Banir "${alvoNome}" da sala? O dispositivo será bloqueado nesta partida.`))
 			return;
-		}
-
 		socket?.banirJogador(alvoPlayerId);
 		mostrarAviso(`"${alvoNome}" foi banido desta sala.`);
 	}
 
-	function handleLancePpt(move: PptMove) {
-		if (!engine) return;
-		engine.submitPptMove(move);
-		socket?.lancePpt(move);
-	}
-
-	function handlePreSelectSpectrum(cartaId: string) {
-		if (!engine) return;
-		engine.preSelectSpectrum(cartaId);
-		socket?.preSelecionarEspectro(cartaId);
-	}
-
-	function handleVoteSpectrum(cartaId: string) {
-		if (!engine) return;
-		engine.voteSpectrum(cartaId);
-		socket?.votarEspectro(cartaId);
-	}
-
-	function handleConfirmSpectrum(cartaId: string) {
-		if (!engine) return;
-		engine.confirmSpectrum(cartaId);
-		socket?.escolherEspectro(cartaId);
-	}
-
-	function handleSubmitClue(dica: string) {
-		if (!engine) return;
-		isSendingClue = true;
-		engine.submitClue(dica);
-		socket?.submeterDica(dica);
-	}
-
-	function handleClueFlightComplete() {
-		isSendingClue = false;
-	}
-
-	function handleSliderChange(val: number) {
-		sliderValue = val;
-		if (roleProjection?.podeArrastarSlider) {
-			socket?.moverSlider(val);
-			engine?.updateSliderPreview(val);
-		}
-	}
-
-	function handleConfirmGuess() {
-		if (!roleProjection?.podeArrastarSlider || isConfirmingGuess) return;
-		isConfirmingGuess = true;
-		haptics.tap();
-		socket?.confirmarPalpite();
-		engine?.submitGuess(sliderValue);
-		setTimeout(() => {
-			isConfirmingGuess = false;
-		}, 1000);
-	}
-
 	function handleAbortMatch() {
 		if (!lobby?.isHost || gameState?.fase === 'LOBBY' || statusConexao !== 'CONECTADO') return;
-		if (
-			!confirm(
-				'Tem certeza de que deseja encerrar a partida em andamento e retornar todos os jogadores ao Lobby?'
-			)
-		) {
-			return;
-		}
-		haptics.tap();
 		socket?.desfazerPartida();
-	}
-
-	function handleRevanche() {
-		if (!engine || isRequestingRematch) return;
-		isRequestingRematch = true;
-		haptics.tap();
-		engine.rematch();
-		socket?.revanche();
-		setTimeout(() => {
-			isRequestingRematch = false;
-		}, 1000);
 	}
 
 	async function copyRoomLink() {
@@ -522,10 +274,9 @@
 </script>
 
 <svelte:head>
-	<title>{phaseLabel} | Sala {roomCode} | Leveling Out</title>
+	<title>{phaseLabel} : Sala {roomCode} : Leveling Out</title>
 </svelte:head>
 
-<!-- Modal Bloqueante de Identificação do Apelido (Zero Trust Handshake) -->
 <NicknameModal
 	isOpen={statusConexao === 'AGUARDANDO_APELIDO' || statusConexao === 'CONECTANDO'}
 	{roomCode}
@@ -535,49 +286,38 @@
 	onSubmit={handleEntrarComApelido}
 />
 
-<!-- Estado de Verificação Inicial -->
 {#if statusConexao === 'VERIFICANDO'}
-	<div class="flex min-h-[60vh] flex-col items-center justify-center gap-4">
-		<div
-			class="h-10 w-10 animate-spin rounded-full border-3 border-accent border-t-transparent"
-		></div>
-		<p class="font-util-heading text-xs tracking-wider text-text-muted uppercase">
-			Conectando ao servidor da sala...
-		</p>
+	<div class="flex min-h-dvh flex-col items-center justify-center px-4 text-center">
+		<p class="font-body text-base text-chalk-muted">Conectando à sala...</p>
 	</div>
 {:else if statusConexao === 'CONECTADO'}
-	<div class="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-		<!-- Barra Superior de Status da Sala -->
-		<RoomHeader
-			{roomCode}
-			{playerName}
-			isHost={Boolean(lobby?.isHost)}
-			{copied}
-			{phaseLabel}
-			onCopyLink={copyRoomLink}
-			onAbortMatch={handleAbortMatch}
-		/>
-
-		{#if gameState && gameState.fase !== 'LOBBY' && gameState.fase !== 'VITORIA' && scoreProjection}
-			<ScoreBoardHud
-				score={scoreProjection}
-				equipeAtiva={gameState.equipeAtiva}
-				numeroRodada={gameState.rodadaAtual?.numero || 0}
-			/>
-		{/if}
-
-		<!-- Feedback de Aviso Temporário -->
-		{#if avisoTemporario}
-			<div
-				class="flex items-center gap-2.5 rounded-xl border border-primary/30 bg-primary-soft px-4 py-3 text-xs font-semibold text-text-primary shadow-xs"
-			>
-				<IconAlertCircle class="h-4 w-4 shrink-0 text-primary" />
-				<span class="font-util-body">{avisoTemporario}</span>
+	<div
+		class="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-between gap-8 px-4 py-8 sm:px-8"
+	>
+		<header class="flex flex-col items-center gap-2 text-center">
+			<div class="flex flex-wrap items-center justify-center gap-3">
+				<h1 class="font-title text-3xl text-chalk sm:text-5xl">{roomCode}</h1>
+				<button
+					type="button"
+					onclick={copyRoomLink}
+					class="min-h-11 min-w-11 cursor-pointer px-3 font-body text-sm text-chalk-muted underline hover:text-chalk"
+				>
+					{copied ? 'Link copiado' : 'Copiar link'}
+				</button>
 			</div>
+			<div class="h-0.5 w-48 bg-chalk-line"></div>
+			<p class="font-body text-sm text-chalk-muted">
+				{lobby?.totalJogadores || 0}/4 jogadores : {playerName}
+			</p>
+		</header>
+
+		{#if avisoTemporario}
+			<p role="status" class="text-center font-body text-sm text-chalk-danger">
+				{avisoTemporario}
+			</p>
 		{/if}
 
 		{#if gameState?.fase === 'LOBBY'}
-			<!-- Arena Central: Painel Tripartite de Escolha de Equipes -->
 			<LobbyArena
 				{lobby}
 				{localPlayerId}
@@ -587,182 +327,20 @@
 				onKickPlayer={handleExpulsarJogador}
 				onBanPlayer={handleBanirJogador}
 			/>
-		{:else if (gameState?.fase === 'PPT_DISPUTA' || gameState?.fase === 'PPT_RESULTADO' || gameState?.fase === 'INICIATIVA') && pptProjection}
-			<!-- Arena de Disputa de Iniciativa (Pedra, Papel e Tesoura) -->
-			<PptArena ppt={pptProjection} onSelectMove={handleLancePpt} />
-		{:else if (gameState?.fase === 'ESCOLHA_CARTA' || gameState?.fase === 'ESCOLHA_ESPECTRO') && spectrumProjection}
-			<!-- Arena de Escolha de Espectro da Rodada (30 segundos) -->
-			<SpectrumArena
-				projection={spectrumProjection}
-				onPreSelect={handlePreSelectSpectrum}
-				onVote={handleVoteSpectrum}
-				onConfirm={handleConfirmSpectrum}
-			/>
-		{:else if gameState?.fase === 'RODADA_DICA' || isSendingClue}
-			<!-- Arena de Envio de Dica da Rodada (Codificador & Espectadores) -->
-			<div class="phase-enter flex w-full flex-col items-center gap-6 py-2 sm:gap-8">
-				<!-- Status Superior do Turno -->
-				<div class="flex flex-col items-center gap-1 text-center">
-					<span class="font-sn text-xs font-bold tracking-wider text-text-muted uppercase">
-						Rodada {gameState.rodadaAtual?.numero || 1} : Equipe {roundSpectrumProjection?.equipeAtivaNome ||
-							'Ativa'}
-					</span>
-					<p class="font-sn text-sm font-semibold text-text-primary">
-						{tubeProjection?.statusTexto || 'Aguardando o envio da dica conceitual...'}
-					</p>
-				</div>
-
-				<!-- Visualização Conjunta: Carta de Espectro + Tubo de Ensaio (Zero Trust) -->
-				<div
-					class="flex w-full max-w-4xl flex-col items-center justify-center gap-6 md:flex-row md:items-center md:gap-12"
-				>
-					{#if gameState.rodadaAtual?.carta}
-						<div class="w-full max-w-97.5 shrink-0">
-							<SpectrumCard
-								carta={gameState.rodadaAtual.carta}
-								equipe={gameState.equipeAtiva}
-								interativo={false}
-							/>
-						</div>
-					{/if}
-
-					{#if tubeProjection}
-						<div class="flex shrink-0 flex-col items-center justify-center">
-							<TestTube
-								level={tubeProjection.metaVisivel ?? 0}
-								team={gameState.equipeAtiva === 'A' ? 'pato' : 'ganso'}
-								duration={tubeProjection.periodoMeniscoSegundos}
-								showBubbles={tubeProjection.mostrarBorbulhas}
-								class="h-64 w-auto"
-							/>
-						</div>
-					{/if}
-				</div>
-
-				<!-- Envelope Físico com Abas, Dobra e Voo (ClueEnvelope) -->
-				<div class="mt-2 flex w-full justify-center">
-					<ClueEnvelope
-						podeDigitar={Boolean(roleProjection?.podeDigitarDica)}
-						modo={roleProjection?.podeDigitarDica ? 'envio' : 'espera'}
-						onSubmit={handleSubmitClue}
-						onComplete={handleClueFlightComplete}
-					/>
-				</div>
-			</div>
-		{:else if gameState?.fase === 'RODADA_PALPITE'}
-			<!-- Arena de Palpite Analógico (Decodificação da Dica Transmitida) -->
-			<div class="phase-enter flex w-full flex-col items-center gap-6 py-2 sm:gap-8">
-				<!-- Status Superior do Turno -->
-				<div class="flex flex-col items-center gap-1 text-center">
-					<span class="font-sn text-xs font-bold tracking-wider text-text-muted uppercase">
-						Rodada {gameState.rodadaAtual?.numero || 1} : Equipe {roundSpectrumProjection?.equipeAtivaNome ||
-							'Ativa'}
-					</span>
-					<p class="font-sn text-sm font-semibold text-text-primary">
-						{tubeProjection?.statusTexto ||
-							'Ajuste o marcador analógico para decodificar a dica conceitual!'}
-					</p>
-				</div>
-
-				<!-- Visualização Conjunta: Carta de Espectro + Dica Entregue (ClueEnvelope) -->
-				<div
-					class="flex w-full max-w-4xl flex-col items-center justify-center gap-6 md:flex-row md:items-center md:gap-12"
-				>
-					{#if gameState.rodadaAtual?.carta}
-						<div class="w-full max-w-97.5 shrink-0">
-							<SpectrumCard
-								carta={gameState.rodadaAtual.carta}
-								equipe={gameState.equipeAtiva}
-								interativo={false}
-							/>
-						</div>
-					{/if}
-
-					<div class="flex shrink-0 flex-col items-center justify-center">
-						<ClueEnvelope
-							dica={gameState.rodadaAtual?.dica || ''}
-							podeDigitar={false}
-							modo={!hasPlayedClueArrival && !roleProjection?.podeDigitarDica
-								? 'chegada'
-								: 'leitura'}
-							onArrived={() => {
-								hasPlayedClueArrival = true;
-							}}
-						/>
-					</div>
-				</div>
-
-				<!-- Seção do Slider Analógico com Polos e Ação Soft UI -->
-				<div class="flex w-full max-w-2xl flex-col items-center gap-4 px-2">
-					<AnalogSlider
-						bind:value={sliderValue}
-						disabled={!roleProjection?.podeArrastarSlider}
-						leftLabel={roundSpectrumProjection?.poloEsquerdo || ''}
-						rightLabel={roundSpectrumProjection?.poloDireito || ''}
-						onChange={handleSliderChange}
-					/>
-
-					{#if roleProjection?.podeArrastarSlider}
-						<button
-							type="button"
-							class="btn-soft-elevated group mt-2 flex items-center justify-center gap-2 rounded-full px-8 py-3.5 font-util-heading text-sm font-semibold tracking-wide disabled:pointer-events-none disabled:opacity-50"
-							disabled={isConfirmingGuess}
-							onclick={handleConfirmGuess}
-							aria-label="Confirmar calibração do palpite analógico"
-						>
-							<span>Confirmar Palpite</span>
-							<IconCheck class="h-4 w-4 shrink-0 transition-transform group-hover:scale-110" />
-						</button>
-					{:else}
-						<p class="font-util-body text-xs text-text-muted">
-							Aguardando o Palpiteiro calibrar o nível analógico<span class="animated-ellipsis"
-								><span>.</span><span>.</span><span>.</span></span
-							>
-						</p>
-					{/if}
-				</div>
-			</div>
-		{:else if gameState?.fase === 'RODADA_REVELACAO' && revealProjection}
-			<!-- Arena de Revelação Dramática da Rodada -->
-			<div class="phase-enter w-full">
-				<RevealArena
-					reveal={revealProjection}
-					periodoMenisco={tubeProjection?.periodoMeniscoSegundos ?? 2.5}
-				/>
-			</div>
-		{:else if gameState?.fase === 'VITORIA' && victoryProjection}
-			<!-- Arena de Vitória e Revanche Imediata -->
-			<div class="phase-enter w-full">
-				<VictoryArena
-					victory={victoryProjection}
-					onRematch={handleRevanche}
-					onBackHome={() => goto(resolve('/'))}
-					{isRequestingRematch}
-				/>
-			</div>
+		{:else}
+			<section class="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+				<h2 class="font-title text-3xl text-chalk sm:text-4xl">Fase em reconstrução</h2>
+				<p class="font-body text-base text-chalk-muted">{phaseLabel}</p>
+				{#if lobby?.isHost}
+					<button
+						type="button"
+						onclick={handleAbortMatch}
+						class="min-h-11 min-w-11 cursor-pointer border-b-2 border-chalk-line px-6 py-2 font-sub text-2xl text-chalk hover:opacity-80"
+					>
+						Voltar ao Lobby
+					</button>
+				{/if}
+			</section>
 		{/if}
 	</div>
 {/if}
-
-<style>
-	.phase-enter {
-		animation: phaseEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
-	}
-
-	@keyframes phaseEnter {
-		0% {
-			opacity: 0;
-			transform: translateY(8px);
-		}
-		100% {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.phase-enter {
-			animation: none;
-		}
-	}
-</style>

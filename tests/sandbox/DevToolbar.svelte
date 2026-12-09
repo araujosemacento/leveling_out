@@ -18,9 +18,7 @@
 	import IconChevronLeft from '~icons/lucide/chevron-left';
 	import IconChevronRight from '~icons/lucide/chevron-right';
 	import IconClock from '~icons/lucide/clock';
-	import IconSliders from '~icons/lucide/sliders';
 	import IconLayers from '~icons/lucide/layers';
-	import IconColumns2 from '~icons/lucide/columns-2';
 	import IconCode from '~icons/lucide/code';
 	import IconTerminal from '~icons/lucide/terminal';
 	import IconChevronUp from '~icons/lucide/chevron-up';
@@ -31,7 +29,6 @@
 	import IconPause from '~icons/lucide/pause';
 	import IconPlay from '~icons/lucide/play';
 	import IconTarget from '~icons/lucide/target';
-	import IconSparkles from '~icons/lucide/sparkles';
 
 	interface Props {
 		viewMode?: SandboxViewMode;
@@ -116,9 +113,6 @@
 		} else if (e.key === 'p' || e.key === 'P') {
 			e.preventDefault();
 			sandboxController.autoAdvanceReveal = !sandboxController.autoAdvanceReveal;
-		} else if (e.key === 'g' || e.key === 'G') {
-			e.preventDefault();
-			viewMode = viewMode === 'glass' ? 'route' : 'glass';
 		}
 	}
 
@@ -218,24 +212,24 @@
 
 <aside
 	aria-label="Barra de Desenvolvimento Sandbox"
-	class="sticky top-0 z-50 w-full border-b border-border-strong bg-bg-surface text-text-primary shadow-md backdrop-blur-md transition-all duration-200 motion-reduce:transition-none"
+	class="border-border-strong bg-bg-surface text-text-primary sticky top-0 z-50 w-full border-b shadow-md backdrop-blur-md transition-all duration-200 motion-reduce:transition-none"
 >
 	<!-- Cabeçalho / Barra Compacta Superior -->
 	<div
-		class="border-b border-border-subtle bg-bg-surface-elevated px-4 py-2 text-xs sm:px-6 lg:px-8"
+		class="border-border-subtle bg-bg-surface-elevated border-b px-4 py-2 text-xs sm:px-6 lg:px-8"
 	>
 		<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
 			<div class="flex flex-wrap items-center gap-2">
-				<span class="font-display font-bold tracking-tight text-primary">DEV SANDBOX</span>
+				<span class="font-display text-primary font-bold tracking-tight">DEV SANDBOX</span>
 				<span class="text-text-muted">/</span>
-				<span class="font-mono text-text-muted">{rawSnapshot.fase}</span>
+				<span class="text-text-muted font-mono">{rawSnapshot.fase}</span>
 				<span class="text-text-muted">/</span>
-				<span class="font-util font-semibold text-accent">{activeRoleDesc}</span>
+				<span class="font-util text-accent font-semibold">{activeRoleDesc}</span>
 			</div>
 
 			<div class="flex items-center gap-2">
-				<span class="hidden font-mono text-[10px] text-text-muted md:inline">
-					Atalhos: [ ] Presets / 1..5 POV / R Repetir / P Auto-Avanço / G Vidro
+				<span class="text-text-muted hidden font-mono text-[10px] md:inline">
+					Atalhos: [ ] Presets / 1..5 POV / R Repetir / P Auto-Avanço
 				</span>
 
 				<button
@@ -261,7 +255,7 @@
 				<!-- Linha 1: Estágio da Pipeline e Simulação -->
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div class="flex flex-wrap items-center gap-2">
-						<span class="font-util text-[10px] font-bold tracking-wider text-text-muted uppercase">
+						<span class="font-util text-text-muted text-[10px] font-bold tracking-wider uppercase">
 							Etapa:
 						</span>
 
@@ -279,7 +273,7 @@
 							aria-label="Selecionar cenário do Sandbox"
 							value={activePresetId}
 							onchange={handlePresetChange}
-							class="font-util max-w-xs truncate rounded-md border border-border-subtle bg-bg-base px-2.5 py-1.5 text-xs text-text-primary focus:border-primary focus:outline-none sm:max-w-sm"
+							class="font-util border-border-subtle bg-bg-base text-text-primary focus:border-primary max-w-xs truncate rounded-md border px-2.5 py-1.5 text-xs focus:outline-none sm:max-w-sm"
 						>
 							{#each PRESET_CATEGORIES as categoria (categoria)}
 								<optgroup label={categoria}>
@@ -331,8 +325,8 @@
 							aria-pressed={autoFollowPov}
 							onclick={() => (sandboxController.autoFollowPov = !autoFollowPov)}
 							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs transition-colors {autoFollowPov
-								? 'bg-primary font-bold text-text-on-primary'
-								: 'border border-border-subtle bg-bg-base text-text-muted hover:border-primary/50'}"
+								? 'bg-primary text-text-on-primary font-bold'
+								: 'border-border-subtle bg-bg-base text-text-muted hover:border-primary/50 border'}"
 							title="Alternar POV automaticamente para quem tem a ação da fase"
 						>
 							<span>Auto-POV</span>
@@ -344,8 +338,8 @@
 							aria-pressed={autoBotsEnabled}
 							onclick={() => (sandboxController.autoBotsEnabled = !autoBotsEnabled)}
 							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs transition-colors {autoBotsEnabled
-								? 'bg-primary font-bold text-text-on-primary'
-								: 'border border-border-subtle bg-bg-base text-text-muted hover:border-primary/50'}"
+								? 'bg-primary text-text-on-primary font-bold'
+								: 'border-border-subtle bg-bg-base text-text-muted hover:border-primary/50 border'}"
 							title="Simular respostas orgânicas dos demais assentos"
 						>
 							<span>Bots</span>
@@ -357,8 +351,8 @@
 							aria-pressed={autoAdvanceReveal}
 							onclick={() => (sandboxController.autoAdvanceReveal = !autoAdvanceReveal)}
 							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs transition-colors {autoAdvanceReveal
-								? 'bg-primary font-bold text-text-on-primary'
-								: 'border border-border-subtle bg-bg-base text-text-muted hover:border-primary/50'}"
+								? 'bg-primary text-text-on-primary font-bold'
+								: 'border-border-subtle bg-bg-base text-text-muted hover:border-primary/50 border'}"
 							title="Avançar após 6.5s da revelação (P)"
 						>
 							<span>Auto-Avanço (6.5s)</span>
@@ -374,7 +368,7 @@
 				<!-- Linha 2: Seletor de Ponto de Vista (POV) + Calibração de Meta / Revelação -->
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div class="flex flex-wrap items-center gap-1.5">
-						<span class="font-util text-[10px] font-bold tracking-wider text-text-muted uppercase">
+						<span class="font-util text-text-muted text-[10px] font-bold tracking-wider uppercase">
 							POV:
 						</span>
 
@@ -385,8 +379,8 @@
 								onclick={() => handlePovSelect(p.id)}
 								title="Atalho {idx + 1}: {p.descricao}"
 								class="font-util rounded-md px-3 py-1.5 text-xs transition-colors {isSelected
-									? 'bg-primary font-bold text-text-on-primary shadow-xs'
-									: 'border border-border-subtle bg-bg-base text-text-primary hover:border-primary/50'}"
+									? 'bg-primary text-text-on-primary font-bold shadow-xs'
+									: 'border-border-subtle bg-bg-base text-text-primary hover:border-primary/50 border'}"
 							>
 								<span>{idx + 1}: {p.nome}</span>
 								{#if p.isHost}
@@ -404,23 +398,23 @@
 						<div class="flex flex-wrap items-center gap-2">
 							{#if isRoundCalibrationPhase}
 								<label class="flex items-center gap-2 font-mono text-[11px]">
-									<span class="font-util font-semibold text-text-muted">Meta Oculta:</span>
+									<span class="font-util text-text-muted font-semibold">Meta Oculta:</span>
 									<input
 										type="range"
 										min="0"
 										max="100"
 										value={currentHiddenTarget}
 										oninput={handleHiddenTargetInput}
-										class="h-1.5 w-24 accent-primary"
+										class="accent-primary h-1.5 w-24"
 										aria-label="Ajustar meta oculta da rodada"
 									/>
-									<span class="w-9 font-bold text-primary">{currentHiddenTarget}%</span>
+									<span class="text-primary w-9 font-bold">{currentHiddenTarget}%</span>
 								</label>
 							{/if}
 
 							{#if isQuickRevealAvailable}
 								<div class="flex items-center gap-1">
-									<span class="font-util text-[10px] font-bold text-text-muted uppercase">
+									<span class="font-util text-text-muted text-[10px] font-bold uppercase">
 										Revelar:
 									</span>
 									{#each REVEAL_QUICK_TRIGGERS as trig (trig.tier)}
@@ -442,10 +436,10 @@
 
 				<!-- Linha 3: Modo de Visualização e Ajustes -->
 				<div
-					class="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2"
+					class="border-border-subtle flex flex-wrap items-center justify-between gap-2 border-t pt-2"
 				>
 					<div class="flex flex-wrap items-center gap-2">
-						<span class="font-util text-[10px] font-bold tracking-wider text-text-muted uppercase">
+						<span class="font-util text-text-muted text-[10px] font-bold tracking-wider uppercase">
 							Visão:
 						</span>
 
@@ -454,59 +448,22 @@
 							onclick={() => (viewMode = 'route')}
 							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs {viewMode ===
 							'route'
-								? 'bg-accent font-bold text-text-on-primary'
-								: 'border border-border-subtle bg-bg-base text-text-primary hover:border-accent/40'}"
+								? 'bg-accent text-text-on-primary font-bold'
+								: 'border-border-subtle bg-bg-base text-text-primary hover:border-accent/40 border'}"
 						>
 							<span>Pipeline Rota</span>
 							<IconLayers class="h-3.5 w-3.5" />
-						</button>
-
-						<button
-							type="button"
-							onclick={() => (viewMode = 'split')}
-							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs {viewMode ===
-							'split'
-								? 'bg-accent font-bold text-text-on-primary'
-								: 'border border-border-subtle bg-bg-base text-text-primary hover:border-accent/40'}"
-						>
-							<span>Visão Dupla</span>
-							<IconColumns2 class="h-3.5 w-3.5" />
-						</button>
-
-						<button
-							type="button"
-							onclick={() => (viewMode = 'lab')}
-							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs {viewMode ===
-							'lab'
-								? 'bg-accent font-bold text-text-on-primary'
-								: 'border border-border-subtle bg-bg-base text-text-primary hover:border-accent/40'}"
-						>
-							<span>Laboratório Rodada</span>
-							<IconSliders class="h-3.5 w-3.5" />
-						</button>
-
-						<button
-							type="button"
-							aria-pressed={viewMode === 'glass'}
-							onclick={() => (viewMode = 'glass')}
-							class="font-util flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs {viewMode ===
-							'glass'
-								? 'bg-accent font-bold text-text-on-primary'
-								: 'border border-border-subtle bg-bg-base text-text-primary hover:border-accent/40'}"
-						>
-							<span>Mockup Vidro</span>
-							<IconSparkles class="h-3.5 w-3.5" />
 						</button>
 					</div>
 
 					<!-- Placar rápido -->
 					<div class="flex items-center gap-3 font-mono text-xs">
 						<div class="flex items-center gap-1">
-							<span class="font-util font-semibold text-accent">Pato:</span>
+							<span class="font-util text-accent font-semibold">Pato:</span>
 							<button
 								type="button"
 								onclick={() => handleScore('A', -1)}
-								class="btn-soft h-6 w-6 rounded border border-border-subtle bg-bg-base text-center"
+								class="btn-soft border-border-subtle bg-bg-base h-6 w-6 rounded border text-center"
 							>
 								-
 							</button>
@@ -514,7 +471,7 @@
 							<button
 								type="button"
 								onclick={() => handleScore('A', 1)}
-								class="btn-soft h-6 w-6 rounded border border-border-subtle bg-bg-base text-center"
+								class="btn-soft border-border-subtle bg-bg-base h-6 w-6 rounded border text-center"
 							>
 								+
 							</button>
@@ -523,11 +480,11 @@
 						<span class="text-text-muted">/</span>
 
 						<div class="flex items-center gap-1">
-							<span class="font-util font-semibold text-secondary">Ganso:</span>
+							<span class="font-util text-secondary font-semibold">Ganso:</span>
 							<button
 								type="button"
 								onclick={() => handleScore('B', -1)}
-								class="btn-soft h-6 w-6 rounded border border-border-subtle bg-bg-base text-center"
+								class="btn-soft border-border-subtle bg-bg-base h-6 w-6 rounded border text-center"
 							>
 								-
 							</button>
@@ -535,7 +492,7 @@
 							<button
 								type="button"
 								onclick={() => handleScore('B', 1)}
-								class="btn-soft h-6 w-6 rounded border border-border-subtle bg-bg-base text-center"
+								class="btn-soft border-border-subtle bg-bg-base h-6 w-6 rounded border text-center"
 							>
 								+
 							</button>
@@ -573,10 +530,10 @@
 				<!-- Gaveta 1: Inspeção de Estado JSON -->
 				{#if showJsonDrawer}
 					<div
-						class="mt-2 max-h-72 overflow-auto rounded-lg border border-border-subtle bg-bg-base p-3 font-mono text-[11px]"
+						class="border-border-subtle bg-bg-base mt-2 max-h-72 overflow-auto rounded-lg border p-3 font-mono text-[11px]"
 					>
-						<div class="mb-2 flex items-center justify-between border-b border-border-subtle pb-1">
-							<span class="font-bold text-accent">
+						<div class="border-border-subtle mb-2 flex items-center justify-between border-b pb-1">
+							<span class="text-accent font-bold">
 								Snapshot Projetado (Zero Trust POV: {activePovId})
 							</span>
 							<span class="text-text-muted">
@@ -593,9 +550,9 @@
 				<!-- Gaveta 2: Logs de Intenções -->
 				{#if showLogDrawer}
 					<div
-						class="mt-2 max-h-72 overflow-auto rounded-lg border border-border-subtle bg-bg-base p-3 font-mono text-[11px]"
+						class="border-border-subtle bg-bg-base mt-2 max-h-72 overflow-auto rounded-lg border p-3 font-mono text-[11px]"
 					>
-						<div class="mb-2 border-b border-border-subtle pb-1 font-bold text-accent">
+						<div class="border-border-subtle text-accent mb-2 border-b pb-1 font-bold">
 							Histórico de Intenções e Eventos Emitidos
 						</div>
 						{#if logs.length === 0}
@@ -603,10 +560,10 @@
 						{:else}
 							<div class="flex flex-col gap-1">
 								{#each logs as log, i (log.timestamp + i)}
-									<div class="flex items-start gap-2 border-b border-border-subtle/40 pb-1">
-										<span class="font-mono text-text-muted">{log.timestamp}</span>
-										<span class="font-bold text-primary">[{log.tipo}]</span>
-										<span class="break-all text-text-primary">{log.detalhe}</span>
+									<div class="border-border-subtle/40 flex items-start gap-2 border-b pb-1">
+										<span class="text-text-muted font-mono">{log.timestamp}</span>
+										<span class="text-primary font-bold">[{log.tipo}]</span>
+										<span class="text-text-primary break-all">{log.detalhe}</span>
 									</div>
 								{/each}
 							</div>

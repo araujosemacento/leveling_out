@@ -78,26 +78,19 @@ Na camada de interface e cliente, o front-end adota Composição sobre Herança:
   - `SliderDragController`: captura de toques, cálculo de offset percentual e sensibilidade tátil.
   - `GameSocket`: cliente WebSocket full-duplex com reconexão exponencial resiliente e streaming contínuo.
   - `haptics.ts`: abstração de feedback háptico via `navigator.vibrate` (`tick`, `tap`, `reveal`), respeitando `prefers-reduced-motion`.
-- **Componentes Visuais Finos e Decomposição de Páginas:** Para prevenir arquivos monolíticos (_God Files_), as páginas delegam suas fases e diálogos a componentes atômicos/compostos em `src/lib/components/`:
-  - `NicknameModal.svelte`: diálogo bloqueante de identificação de apelido com validação defensiva Zero Trust.
-  - `RoomHeader.svelte`: cabeçalho de status da sala, identificação do jogador e botão de cópia com feedback.
-  - `LobbyArena.svelte`: grade tripartite de divisão de equipes (Pato, Aleatório, Ganso) e controle de quórum.
-  - `PptArena.svelte`: arena sincronizada de disputa de iniciativa via Pedra, Papel e Tesoura.
-  - `ScoreBoardHud.svelte`: placar simétrico em tempo real com barras de progresso das equipes e indicador de turno.
-  - `AnalogSlider.svelte`: marcador analógico procedural com suporte a arraste e teclas direcionais.
-  - `TestTube.svelte`: tubo SVG procedural reativo com menisco duplo e dinâmica de fluidos.
-  - `RevealArena.svelte`: coreografia da Revelação Dramática com zonas de tolerância, veredito de sintonia e contagem regressiva.
-  - `VictoryArena.svelte`: arena de encerramento com celebração da equipe vencedora e disparo imediato de revanche.
+- **Componentes Visuais Finos e Decomposição de Páginas:** Para prevenir arquivos monolíticos (_God Files_), as páginas delegam suas fases e diálogos a componentes enxutos (`<= 300` linhas) em `src/lib/components/`:
+  - `NicknameModal.svelte`: diálogo bloqueante em quadro negro para identificação do apelido (e estado de sala cheia) com validação defensiva Zero Trust.
+  - `LobbyArena.svelte`: grade mobile-first de divisão de equipes (Pato, Aleatório, Ganso), controle de quórum e moderação pelo anfitrião.
+  - Demais arenas pós-lobby (`PPT`, `Espectro`, `Revelação`, `Vitória`) permanecem em reconstrução incremental sobre a nova identidade visual (ver `ADR-002` e `docs/handoffs/chalk-ui-iteration.md`).
 
 ---
 
-## 4. Estratégias de Animação e Renderização Vetorial
+## 4. Estratégias de Animação e Renderização
 
-Com a eliminação total de runners antigos em p5.js, a camada visual apoia-se em tecnologias nativas de alto desempenho:
+A camada visual apoia-se exclusivamente em CSS nativo e Svelte 5 sem pipelines pesados no cliente:
 
-1. **SVG Procedural Reativo:** O tubo de ensaio, graduação e menisco são desenhados diretamente em vetores SVG controlados por CSS e Svelte, garantindo resolução infinita e animação de fluidos sem perda de nitidez em telas Retina e móveis.
-2. **Svelte Motion e Transitions:** Física de molas (`spring`) para o indicador do slider analógico, interpolação de números (`tweened`) para o placar e transições de tela (`fade`, `fly`).
-3. **Web Animations API (WAAPI):** Execução de animações contínuas (como borbulhas e oscilação de menisco) diretamente na GPU, prevenindo engasgos na thread principal do JavaScript.
+1. **CSS e SVG Nativo em Giz:** Traços, ícones discretos (`?`, coroa, copiar link, menu `⋮`) e microinterações usam SVG leve e transições CSS GPU-friendly (`transform`, `opacity`).
+2. **Respeito a Movimento Reduzido:** Todas as transições e animações (cursor piscante, sublinhado de hover) respeitam `@media (prefers-reduced-motion: reduce)` declarado globalmente em `src/routes/layout.css`.
 
 ---
 
@@ -167,20 +160,16 @@ A tabela abaixo mapeia cada subsistema, arquivo e sua respectiva responsabilidad
 | **Modelagem de Entidades abrangentes**         | `docs/entidades/entidades.md`                            | As 5 grandes entidades conceituais (`Participante`, `Sessao`, `Artefato`, `Disputa`, etc.).                       |
 | **Catálogo de Componentes atômicos**           | `docs/componentes/componentes.md`                        | Os 19 componentes atômicos, matriz de associação com entidades e justificativas técnicas.                         |
 | **Diagramas de Entidades e Componentes**       | `docs/diagramas/diagramas.md`                            | Diagramas visuais em grid de entidades, instanciações e composição com componentes.                               |
-| **Histórico e Roadmap do Projeto**             | `docs/agents/roadmap.md`                                 | Histórico consolidado das Fases 1, 2 e backlog ativo da Fase 3.                                                   |
-| **Paleta, tokens CSS, dark mode e temas**      | `src/routes/layout.css`                                  | Variáveis `:root` e `[data-theme='dark']` (superfícies, textos, cores de equipes e acentos).                      |
-| **Importação de fontes e head global**         | `src/app.html`                                           | Links para Google Fonts e CDN (Bagel Fat One, Capriola, SN Pro, Mona Sans, Fira Code).                            |
-| **Casca da aplicação e navegação**             | `src/routes/+layout.svelte`                              | Estrutura comum que envolve todas as páginas e carrega os estilos globais.                                        |
-| **Lobby de entrada e criação de sala**         | `src/routes/+page.svelte`                                | Tela inicial com Title Card, criação rápida de sala e entrada de apelido.                                         |
-| **Arena principal do jogo (Partida)**          | `src/routes/[sala]/+page.svelte`                         | Orquestrador reativo da sala, ciclo de rede, reconciliação e despacho.                                            |
-| **Modal de Identificação (Zero Trust)**        | `src/lib/components/NicknameModal.svelte`                | Diálogo bloqueante para digitação e validação autoritativa do apelido.                                            |
-| **Barra Superior da Sala**                     | `src/lib/components/RoomHeader.svelte`                   | Identificação do jogador, badge de host, código da sala e cópia de link.                                          |
+| **Histórico e Roadmap do Projeto**             | `docs/agents/roadmap.md`                                 | Histórico consolidado das Fases 1 a 3 e andamento da Fase 4 (Redesign).                                           |
+| **Decisões Arquiteturais (ADRs)**              | `docs/decisions/` e `docs/handoffs/`                     | Registro de decisões (`ADR-001`, `ADR-002`) e handoff de implementação visual.                                    |
+| **Paleta e tokens mobile-first**               | `src/routes/layout.css`                                  | Tokens de quadro negro e giz (`#1c1c1c`, `--chalk`, `--font-title/sub/body`) e `prefers-reduced-motion`.          |
+| **Importação de fontes e head global**         | `src/app.html`                                           | Links para Google Fonts (`Playpen Sans`, `Yusei Magic`, `Sniglet`, `Fira Code`).                                  |
+| **Casca da aplicação e navegação**             | `src/routes/+layout.svelte`                              | Estrutura limpa `min-h-dvh` que envolve todas as páginas sem header fixo legado.                                  |
+| **Entrada e criação de sala**                  | `src/routes/+page.svelte`                                | Tela inicial minimalista em giz para ingresso/criação de sala e avisos de moderação.                              |
+| **Arena principal do jogo (Partida)**          | `src/routes/[sala]/+page.svelte`                         | Orquestrador reativo da sala, ciclo de rede, Lobby e placeholder pós-lobby em reconstrução.                       |
+| **Modal de Identificação / Sala Cheia**        | `src/lib/components/NicknameModal.svelte`                | Diálogo bloqueante para apelido Zero Trust e exibição do estado de sala lotada.                                   |
 | **Identidade Resiliente do Dispositivo**       | `src/lib/config/device.ts`                               | Tripla persistência resiliente com auto-cura de device_id para moderação Zero Trust.                              |
-| **Arena do Lobby (Painel Tripartite)**         | `src/lib/components/LobbyArena.svelte`                   | Distribuição tripartite de equipes (Pato, Aleatório, Ganso) e início pelo anfitrião.                              |
-| **Placar em Tempo Real (HUD)**                 | `src/lib/components/ScoreBoardHud.svelte`                | Placar simétrico Pato vs Ganso, barras de progresso até 10 pontos e indicador de turno ativo.                     |
-| **Componente do Tubo de Ensaio (SVG)**         | `src/lib/components/TestTube.svelte`                     | Tubo procedural SVG, dupla camada de menisco contínuo e física de agitação tátil.                                 |
-| **Arena de Revelação Dramática**               | `src/lib/components/RevealArena.svelte`                  | Coreografia em 4 tempos com enchimento do tubo, faixas de tolerância, veredito e contagem regressiva.             |
-| **Arena de Vitória e Revanche**                | `src/lib/components/VictoryArena.svelte`                 | Celebração da equipe vencedora com tubo temático, placar final e gatilho de revanche imediata.                    |
+| **Arena do Lobby (Painel Tripartite)**         | `src/lib/components/LobbyArena.svelte`                   | Distribuição tripartite de equipes (Pato, Aleatório, Ganso), moderação e início pelo anfitrião.                   |
 | **Feedback Háptico Mobile**                    | `src/lib/engine/input/haptics.ts`                        | Motor tátil via `navigator.vibrate` (`tick`, `tap`, `reveal`) com respeito a `prefers-reduced-motion`.            |
 | **Camada de Input (Intenção & Sanitização)**   | `src/lib/engine/input/`                                  | Higienização defensiva (sanitize.ts) e normalização de intenções (intent-factory.ts).                             |
 | **Camada de Update (Máquina de Estados)**      | `src/lib/engine/update/`                                 | Reducer determinístico (state-machine.ts) e algoritmo de proximidade (score-rules.ts).                            |

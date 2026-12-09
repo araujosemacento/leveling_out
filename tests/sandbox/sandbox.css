@@ -3,6 +3,37 @@
 @source '../../src';
 @source '.';
 
+@theme {
+	--color-bg-base: var(--bg-base);
+	--color-bg-surface: var(--bg-surface);
+	--color-bg-surface-elevated: var(--bg-surface-elevated);
+	--color-border-subtle: var(--border-subtle);
+	--color-border-strong: var(--border-strong);
+	--color-text-primary: var(--text-primary);
+	--color-text-muted: var(--text-muted);
+	--color-accent: var(--accent);
+	--color-primary: var(--primary);
+	--color-secondary: var(--secondary);
+	--color-text-on-primary: var(--text-on-primary);
+	--font-display: var(--font-title);
+}
+
+:root {
+	--bg-base: #1c1c1c;
+	--bg-surface: #242424;
+	--bg-surface-elevated: #2e2e2e;
+	--border-subtle: rgba(255, 255, 255, 0.16);
+	--border-strong: rgba(255, 255, 255, 0.35);
+	--text-primary: #ffffff;
+	--text-muted: rgba(255, 255, 255, 0.68);
+	--accent: #a5b4fc;
+	--primary: #fbbf24;
+	--primary-hover: #f59e0b;
+	--secondary: #fca5a5;
+	--text-on-primary: #1c1c1c;
+	--font-util-heading: var(--font-body);
+}
+
 @layer components {
 	.btn-soft {
 		display: inline-flex;
@@ -20,9 +51,6 @@
 		border-color: var(--accent);
 		color: var(--accent);
 		background-color: var(--bg-surface-elevated);
-	}
-	.btn-soft:active:not(:disabled) {
-		transform: scale(0.97);
 	}
 	.btn-soft:disabled {
 		opacity: 0.4;
@@ -43,188 +71,9 @@
 	}
 	.btn-primary:hover:not(:disabled) {
 		background-color: var(--primary-hover);
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-	}
-	.btn-primary:active:not(:disabled) {
-		transform: scale(0.97);
 	}
 	.btn-primary:disabled {
 		opacity: 0.4;
 		cursor: not-allowed;
-	}
-
-	.text-team-pato {
-		color: var(--accent);
-	}
-	.text-team-ganso {
-		color: var(--secondary);
-	}
-	.border-team-pato {
-		border-color: var(--accent);
-	}
-	.border-team-ganso {
-		border-color: var(--secondary);
-	}
-	.bg-team-pato {
-		background-color: var(--accent);
-	}
-	.bg-team-ganso {
-		background-color: var(--secondary);
-	}
-}
-
-/* Tokens e utilitários experimentais de Liquid Glass para o Sandbox */
-:root {
-	--glass-tint-top: color-mix(in srgb, var(--bg-surface) 64%, transparent);
-	--glass-tint-bottom: color-mix(in srgb, var(--bg-surface-soft) 72%, transparent);
-	--glass-rim-border: rgba(255, 250, 240, 0.72);
-	--glass-rim-top: rgba(255, 255, 255, 0.78);
-	--glass-rim-side: rgba(255, 250, 240, 0.36);
-	--glass-drop-shadow: 0 10px 26px -6px rgba(39, 22, 2, 0.14);
-	--glass-well-bg-top: color-mix(in srgb, var(--bg-surface-elevated) 62%, transparent);
-	--glass-well-bg-bottom: color-mix(in srgb, var(--bg-surface) 78%, transparent);
-	--glass-well-shadow-top: rgba(39, 22, 2, 0.14);
-	--glass-well-shadow-bottom: rgba(255, 255, 255, 0.85);
-	--glass-pill-bg: color-mix(in srgb, var(--bg-surface) 82%, transparent);
-	--glass-pill-shadow: 0 8px 20px -4px rgba(39, 22, 2, 0.14);
-	--glass-opaque-fallback: var(--bg-surface);
-	--glass-refract-caustic-a: rgba(226, 147, 29, 0.14);
-	--glass-refract-caustic-b: rgba(76, 43, 177, 0.1);
-}
-
-[data-theme='dark'] {
-	--glass-tint-top: color-mix(in srgb, var(--bg-surface-elevated) 46%, transparent);
-	--glass-tint-bottom: color-mix(in srgb, var(--bg-base) 68%, transparent);
-	--glass-rim-border: rgba(255, 235, 210, 0.15);
-	--glass-rim-top: rgba(255, 235, 210, 0.22);
-	--glass-rim-side: rgba(255, 235, 210, 0.08);
-	--glass-drop-shadow: 0 14px 32px -4px rgba(0, 0, 0, 0.65);
-	--glass-well-bg-top: rgba(10, 7, 2, 0.42);
-	--glass-well-bg-bottom: rgba(255, 235, 210, 0.05);
-	--glass-well-shadow-top: rgba(0, 0, 0, 0.65);
-	--glass-well-shadow-bottom: rgba(255, 235, 210, 0.11);
-	--glass-pill-bg: color-mix(in srgb, var(--bg-surface) 82%, transparent);
-	--glass-pill-shadow: 0 12px 28px rgba(0, 0, 0, 0.58);
-	--glass-opaque-fallback: var(--bg-surface-elevated);
-	--glass-refract-caustic-a: rgba(226, 147, 29, 0.16);
-	--glass-refract-caustic-b: rgba(112, 78, 212, 0.18);
-}
-
-@layer components {
-	.glass-stage-surface {
-		position: relative;
-		contain: layout style paint;
-	}
-
-	.glass-lens-shell {
-		position: relative;
-		isolation: isolate;
-		overflow: hidden;
-		contain: layout style paint;
-		box-shadow: var(--glass-drop-shadow);
-		transition: none !important;
-	}
-
-	.glass-lens-backdrop {
-		pointer-events: none;
-		position: absolute;
-		inset: 0;
-		z-index: -10;
-		border-radius: inherit;
-		background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
-		background-clip: padding-box;
-		transition: none !important;
-	}
-
-	.glass-lens-optical {
-		background:
-			radial-gradient(120% 55% at 15% 0%, var(--glass-refract-caustic-a), transparent 55%),
-			radial-gradient(120% 55% at 85% 100%, var(--glass-refract-caustic-b), transparent 55%),
-			linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
-	}
-
-	.glass-lens-reduced {
-		background: var(--glass-opaque-fallback);
-		backdrop-filter: none !important;
-		-webkit-backdrop-filter: none !important;
-	}
-
-	.glass-lens-webgl-passthrough {
-		background: transparent !important;
-		backdrop-filter: none !important;
-		-webkit-backdrop-filter: none !important;
-	}
-
-	.glass-lens-shine {
-		pointer-events: none;
-		position: absolute;
-		inset: 0;
-		z-index: -5;
-		border-radius: inherit;
-		border: 0.5px solid var(--glass-rim-border);
-		box-shadow:
-			1px 0 0 0 var(--glass-rim-side) inset,
-			-1px 0 0 0 var(--glass-rim-side) inset,
-			0 1px 0 0 var(--glass-rim-top) inset,
-			0 0.5px 0 0 var(--glass-rim-border) inset;
-		transition: none !important;
-	}
-
-	.glass-stage-label {
-		display: inline-block;
-		width: fit-content;
-		background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-		border: 1px solid var(--border-subtle);
-		color: var(--text-primary);
-		transition: none !important;
-	}
-
-	.glass-well {
-		background: linear-gradient(180deg, var(--glass-well-bg-top), var(--glass-well-bg-bottom));
-		border: 1px solid var(--border-subtle);
-		box-shadow:
-			0 2px 4px -1px var(--glass-well-shadow-top) inset,
-			0 -1px 0 0 var(--glass-well-shadow-bottom) inset;
-	}
-
-	.glass-track {
-		background: linear-gradient(180deg, var(--glass-well-bg-top), var(--glass-well-bg-bottom));
-		box-shadow:
-			0 1px 2px 0 var(--glass-well-shadow-top) inset,
-			0 -0.5px 0 0 var(--glass-well-shadow-bottom) inset;
-	}
-
-	.glass-frosted-pill {
-		background-color: var(--glass-pill-bg);
-		background-clip: padding-box;
-		border: 0.5px solid var(--glass-rim-border);
-		backdrop-filter: blur(14px) saturate(1.25);
-		-webkit-backdrop-filter: blur(14px) saturate(1.25);
-		box-shadow:
-			0 1px 0 0 var(--glass-rim-top) inset,
-			0 0.5px 0 0 var(--glass-rim-border) inset,
-			var(--glass-pill-shadow);
-	}
-
-	.glass-no-transition,
-	.glass-no-transition * {
-		transition: none !important;
-	}
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.glass-lens-backdrop,
-	.glass-frosted-pill {
-		background: var(--glass-opaque-fallback) !important;
-		backdrop-filter: none !important;
-		-webkit-backdrop-filter: none !important;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.glass-lens-shell,
-	.glass-lens-backdrop,
-	.glass-frosted-pill {
-		transition: none !important;
 	}
 }

@@ -1,103 +1,89 @@
 # AGENTS.md: Guia Canônico do Projeto Leveling Out
 
-Hub canônico de regras e navegação para desenvolvedores e agentes autônomos no jogo multiplayer **Leveling Out**.
+Hub canônico de regras e navegação para o jogo multiplayer **Leveling Out**.
 
-Especificações detalhadas em `docs/`: [Game Design](docs/agents/game-design.md) / [Arquitetura](docs/agents/architecture.md) / [Estilo Visual](docs/agents/style-guide.md) / [Roadmap](docs/agents/roadmap.md) / [SGDD](docs/sgdd/sgdd.md) / [Entidades](docs/entidades/entidades.md) / [Componentes](docs/componentes/componentes.md) / [Diagramas](docs/diagramas/diagramas.md).
-
----
-
-## 1. Mandamentos Inegociáveis e Restrições Absolutas
-
-Todo código, estilo ou modificação neste repositório deve respeitar rigorosamente (leia [CONSTRAINTS.md](CONSTRAINTS.md) antes de codar e não o enfraqueça):
-
-1. **Runtime Bun Exclusivo:** O único runtime JavaScript/TypeScript e gerenciador de pacotes admitido é o **Bun** (`bun`). Proibido usar `node`, `npm`, `npx` ou `pnpm`.
-2. **Sistema Distribuído e Autoritarismo do Servidor (Zero Trust):** O front-end é responsável exclusivamente por Input e Render. O servidor Go em memória detém autoridade soberana e exclusiva sobre Update (regras, pontuação e sigilo da `meta_oculta`). A `GameEngine` cliente sincroniza o estado via WebSockets full-duplex sem decidir regras por conta própria.
-3. **Composição por Entidades e Componentes:** Entidades são agregadores conceituais amplos (ciclo de vida e nomeação). Componentes são atômicos e conferem capacidades operacionais às entidades.
-4. **Sem Emojis:** Proibido utilizar emojis em títulos, botões, status ou ilustrações.
-5. **Sem Cards Genéricos:** Proibido utilizar contêineres decorativos padronizados no formato de "card" flutuante. A única exceção canônica autorizada são as Cartas de Espectro (`SpectrumCard.svelte`), projetadas com cantos retos intencionalmente para emular cartas físicas reais de mesa.
-6. **Sem Travessões como Separadores:** Proibido utilizar travessões (`–`, `—`) ou hífen como separador de títulos ou textos de interface. Utilize dois-pontos (`:`), barras (`/`) ou formulação textual contínua.
-7. **Sem Bullets Decorativos:** Proibido utilizar marcadores como `●`, `○`, `•`, `▪`, `✓` ou círculos decorativos (`rounded-full` em pings de status).
-8. **TypeScript Nativo:** Toda a lógica de motor, controladores, modelos de dados e testes deve ser estritamente tipada em TypeScript (`.ts`), com ações modeladas por uniões discriminadas.
-9. **Proibição de Commits e Pushes Autônomos:** Agentes de IA são expressamente proibidos de executar comandos de commit (`git commit`), criação de tags (`git tag`) ou envio para remotos (`git push`) de forma autônoma. O agente deve fornecer sumário, descrição detalhada e o comando git sugerido pronto para o desenvolvedor executar.
-10. **Filosofia Ponytail (Pragmatismo e Simplicidade Máxima):** Adotar o menor diff completo que atenda à demanda (YAGNI estrito), seguindo a Escada da Menor Mudança (`.agents/rules/ponytail.md`). Nunca cortar validações de integridade (Zero Trust), segurança ou acessibilidade. Atalhos deliberados: `// shortcut: <limite>, <quando refatorar>`.
+Guias em `docs/`: [Game Design](docs/agents/game-design.md) / [Arquitetura](docs/agents/architecture.md) / [Estilo Visual](docs/agents/style-guide.md) / [Roadmap](docs/agents/roadmap.md) / [ADR-001](docs/decisions/ADR-001-redesign-quadro-negro-mobile-first.md) / [ADR-002](docs/decisions/ADR-002-desacoplamento-limpeza-ui-motor.md) / [Handoff UI](docs/handoffs/chalk-ui-iteration.md) / [SGDD](docs/sgdd/sgdd.md) / [Entidades](docs/entidades/entidades.md) / [Componentes](docs/componentes/componentes.md) / [Diagramas](docs/diagramas/diagramas.md).
 
 ---
 
-## 2. Visão Geral e Game Loop
+## 1. Mandamentos Inegociáveis
 
-**Leveling Out** é um _party game_ multiplayer de dedução social em escala percentual contínua (0% a 100%). O Codificador visualiza uma meta secreta no tubo de ensaio e envia uma dica em espectro bipolar. O Palpiteiro calibra o marcador analógico para onde estima estar o nível do líquido.
+Leia [CONSTRAINTS.md](CONSTRAINTS.md) antes de editar e nunca o enfraqueça:
 
-- **Cadência Canônica:**
-  1. _Lobby e Iniciativa:_ Entrada via slug (`/[sala]`), equipes Pato e Ganso e minijogo de Pedra, Papel e Tesoura (PPT).
-  2. _Core Loop:_ Escolha de espectro, envio de dica, arrasto analógico e revelação por tolerância (+4, +3, +2 ou 0 pontos).
-  3. _Conclusão:_ Turnos alternados até 10 pontos e revanche instantânea.
-
-> Detalhamento narrativo e mecânicas em [docs/agents/game-design.md](docs/agents/game-design.md) e [docs/sgdd/sgdd.md](docs/sgdd/sgdd.md).
-
----
-
-## 3. Arquitetura do Motor: Input $\rightarrow$ Update $\rightarrow$ Sync & Render
-
-- **Input (Cliente - `src/lib/engine/input/`):** Sanitização defensiva (`sanitize.ts`) e normalização de intenções (`intent-factory.ts`).
-- **Update (Servidor Go - `backend/`):** Autoridade soberana em memória com padrão de Ator (`RoomActor`), eliminando concorrência sem I/O de disco. Modela entidades (`entities/`) e componentes (`components/`).
-- **Sincronização (Cliente - `src/lib/network/`):** WebSocket full-duplex (`GameSocket`), reconexão exponencial e reconciliação determinística (`state-machine.ts`).
-- **Render (Cliente - `src/lib/engine/render/`):** Projeções puras `UI = f(State)` (`projections.ts`) que blindam a meta oculta até a revelação.
-- **Orquestrador (`src/lib/engine/game-engine.ts`):** Coordena ciclo de vida e notifica listeners da interface.
-
-> Especificação técnica completa em [docs/agents/architecture.md](docs/agents/architecture.md) e [docs/componentes/componentes.md](docs/componentes/componentes.md).
+1. **Runtime Bun Exclusivo:** Use apenas `bun`. Proibido `node`, `npm`, `npx` ou `pnpm`.
+2. **Zero Trust:** O front-end faz apenas Input e Render. O servidor Go detém autoridade exclusiva sobre Update (regras, pontuação e sigilo da `meta_oculta`).
+3. **Composição por Entidades e Componentes:** Entidades agregam papéis amplos; componentes atômicos conferem capacidades.
+4. **Sem Emojis:** Proibido usar emojis na interface ou textos.
+5. **Sem Cards Genéricos:** Sem contêineres decorativos em formato de card ou caixas preenchidas. Elementos ficam riscados na lousa, salvo a moldura pontual de modais bloqueantes.
+6. **Sem Travessões como Separadores:** Proibido usar `–`, `—` ou hífen como separador de títulos ou textos de UI. Use dois-pontos (`:`) ou barras (`/`).
+7. **Sem Bullets Decorativos:** Proibido usar `●`, `○`, `•`, `▪`, `✓` ou círculos decorativos (`rounded-full` em pings).
+8. **TypeScript Nativo:** Lógica e testes estritamente tipados em `.ts`, com ações em uniões discriminadas.
+9. **Proibição de Commits e Pushes Autônomos:** Agentes nunca executam `git commit`, `git tag` ou `git push`; apenas sugerem o comando pronto ao usuário.
+10. **Filosofia Ponytail:** Menor diff completo (YAGNI), seguindo `.agents/rules/ponytail.md`, sem cortar Zero Trust, segurança ou acessibilidade. Atalhos: `// shortcut: <limite>, <quando refatorar>`.
 
 ---
 
-## 4. Mapa Sintético de Localização por Domínio
+## 2. Game Loop
 
-Para a catalogação exaustiva, consulte [docs/agents/architecture.md](docs/agents/architecture.md#6-catálogo-exaustivo-de-localização-do-código-e-recursos).
+**Leveling Out** é um _party game_ de dedução social (0% a 100%):
 
-| Domínio de Engenharia         | Onde encontrar (Arquivo / Pasta)                              | Papel Principal                                                                    |
-| :---------------------------- | :------------------------------------------------------------ | :--------------------------------------------------------------------------------- |
-| **Motor e Estado Front-end**  | `src/lib/engine/` (`input/`, `update/`, `render/`)            | Captura de intenções, reducer determinístico, projeções puras e orquestrador.      |
-| **Componentes Visuais**       | `src/lib/components/`, `src/lib/glass/` e `src/routes/`       | Tubo de ensaio SVG, slider analógico, motor vidro WebGL2 e casca da sala.          |
-| **Servidor Autoritário Go**   | `backend/internal/` (`actor/`, `entities/`, `components/`)    | Goroutines por sala (Actor Pattern), Zero Trust, árbitro PPT e segredo em memória. |
-| **Rede e Protocolo**          | `backend/internal/protocol/` e `src/lib/network/`             | Protocolo WebSocket unificado full-duplex (`GameSocket`), reconexão e streaming.   |
-| **Identidade de Dispositivo** | `src/lib/config/device.ts`                                    | Tripla persistência resiliente com auto-cura de `device_id` para moderação.        |
-| **Especificações e SGDD**     | `docs/` (`sgdd/`, `entidades/`, `componentes/`, `diagramas/`) | SGDD acadêmico, modelagem das 5 entidades e catálogo dos 19 componentes.           |
-| **Diretrizes e Regras**       | `docs/agents/` e `.agents/rules/`                             | Guias de arquitetura, game design, estilo visual e filosofia Ponytail.             |
+1. _Lobby e Iniciativa:_ Ingresso via `/[sala]`, times Pato e Ganso e disputa de PPT.
+2. _Core Loop:_ Escolha de espectro, dica conceitual, arrasto analógico e revelação (+4, +3, +2 ou 0 pontos).
+3. _Conclusão:_ Turnos alternados até 10 pontos e revanche imediata.
 
 ---
 
-## 5. Diretrizes de Estilo e Identidade Visual
+## 3. Arquitetura: Input $\rightarrow$ Update $\rightarrow$ Sync & Render
 
-- **Taxonomia Tipográfica:**
-  - Estilizadas (Alto Impacto): `Bagel Fat One` (título principal e celebração) e `Capriola` (subtítulos e transições).
-  - Utilitárias (Legibilidade Rápida): `SN Pro` (cabeçalhos e avisos) e `Mona Sans` (textos corridos e métricas).
-  - Monospace: `Fira Code` (códigos de sala `roomCode`).
-- **Paleta de Cores e Temas:** Matrizes semânticas para os modos Light (`#faf4eb`) e Dark (`#140e05`), mapeadas em `src/routes/layout.css` e consumidas por utilitários Tailwind v4.
-- **Padrão Soft UI (Neumorfismo):** O padrão canônico para botões e ações é o Soft UI (`.btn-soft-elevated`) com formato pílula (`rounded-full`), relevo tátil na superfície (`var(--bg-base)`), aspecto afundado (`inset`) quando ativo ou desativado, e ícone posicionado à direita do texto (ex.: `<span>Ação</span> <Icon ... />`).
-- **Exceção Deliberada para Cartas de Espectro:** As Cartas de Espectro (`SpectrumCard.svelte`) são uma exceção consciente de design ao Soft UI e à restrição de cards: utilizam cantos retos (`rounded-none`), cantoneiras geométricas e molduras internas para emular cartas físicas reais de mesa.
-
-> Para a especificação completa de tokens CSS hexadecimais e regras visuais, consulte [docs/agents/style-guide.md](docs/agents/style-guide.md).
+- **Input (`src/lib/engine/input/`):** Sanitização (`sanitize.ts`) e intenções (`intent-factory.ts`).
+- **Update (`backend/`):** Servidor Go em memória (`RoomActor`) com entidades (`entities/`) e componentes (`components/`).
+- **Sync (`src/lib/network/`):** WebSocket full-duplex (`GameSocket`) e reconciliação determinística (`state-machine.ts`).
+- **Render (`src/lib/engine/render/`):** Projeções puras `UI = f(State)` (`projections.ts`) com blindagem de `meta_oculta`.
+- **Orquestrador (`src/lib/engine/game-engine.ts`):** Coordena ciclo e listeners da UI.
 
 ---
 
-## 6. Comandos Essenciais da CLI (Bun Exclusivo)
+## 4. Mapa de Localização
+
+Catalogação completa em [docs/agents/architecture.md](docs/agents/architecture.md#6-catálogo-exaustivo-de-localização-do-código-e-recursos).
+
+| Domínio             | Localização                                                   | Papel                                                    |
+| :------------------ | :------------------------------------------------------------ | :------------------------------------------------------- |
+| **Motor Front-end** | `src/lib/engine/`                                             | Input, reducer determinístico, projeções e orquestrador. |
+| **UI Mobile-First** | `src/lib/components/`, `src/routes/`, `src/routes/layout.css` | Telas em quadro negro e giz e tokens CSS.                |
+| **Servidor Go**     | `backend/internal/` (`actor/`, `entities/`, `components/`)    | Goroutines por sala, Zero Trust e segredo em RAM.        |
+| **Rede WebSocket**  | `backend/internal/protocol/` e `src/lib/network/`             | Protocolo full-duplex (`GameSocket`) e reconexão.        |
+| **Dispositivo**     | `src/lib/config/device.ts`                                    | Persistência resiliente de `device_id`.                  |
+| **ADRs e Handoffs** | `docs/decisions/` e `docs/handoffs/`                          | Decisões arquiteturais e retomada de sessão.             |
+| **Regras**          | `CONSTRAINTS.md`, `docs/agents/`, `.agents/rules/`            | Limites numéricos, estilo e Ponytail.                    |
+
+---
+
+## 5. Identidade Visual: Quadro Negro e Giz
+
+- **Tipografia:** `Playpen Sans` (`--font-title`), `Yusei Magic` (`--font-sub`), `Sniglet` (`--font-body`) e `Fira Code` (`--font-code`).
+- **Superfície Única Escura e Mobile-First:** Fundo `#1c1c1c` e giz `#ffffff` em `src/routes/layout.css`, sem `data-theme` ou prefixo `dark:`, com `min-h-dvh`, `overflow-x: clip`, alvos táteis `>= 44px` e `prefers-reduced-motion`.
+- **Ações e Divisões:** Botões em `Yusei Magic` sem caixas (traço inferior no hover) e colunas separadas apenas por linhas em giz.
+
+---
+
+## 6. Comandos CLI (Bun Exclusivo)
 
 - Dev / Sandbox: `bun run dev` / `bun run sandbox`
-- Testes e Tipos: `bun test` / `bun run check`
-- Lint e Formatação: `bun run lint` / `bun run format`
-- Restrições e Contexto: `bun run check:constraints` / `bun run check:context`
-- Build de produção: `bun run build`
+- Testes / Tipos: `bun test` / `bun run check`
+- Lint / Formatação: `bun run lint` / `bun run format`
+- Restrições / Contexto: `bun run check:constraints` / `bun run check:context`
+- Build: `bun run build`
 
 ---
 
-## 7. Status do Projeto e Roadmap Ativo
+## 7. Roadmap Ativo
 
-Para o histórico completo de entregas das Fases 1 e 2, consulte [docs/agents/roadmap.md](docs/agents/roadmap.md).
+Histórico das Fases 1 a 3 em [docs/agents/roadmap.md](docs/agents/roadmap.md).
 
-### Fase 3: Polimento e Experiência de Jogo (Concluída)
+### Fase 4: Redesign Mobile-First Quadro Negro e Giz
 
-- [x] Ícone animado procedural da identidade visual (`TestTube` no Title Card).
-- [x] Streaming contínuo do slider analógico em tempo real via WebSockets (30-60 Hz).
-- [x] Eliminação completa dos arquivos legados em `static/` (`p5.min.js`, `p5.sound.min.js`, `pocketbase.umd.js`).
-- [x] Dinamizar a aceleração do menisco em função da pontuação acumulada (Canal do Fluxo / Modulador de Tensão).
-- [x] Animação da Revelação Dramática com cálculo de sintonia e preenchimento de placar.
-- [x] Interface de Revanche imediata mantendo a sala e alternando posições.
-- [x] Otimizações táteis e feedback háptico (`navigator.vibrate`) em dispositivos móveis.
+- [x] Limpeza do design legado (`src/lib/glass/`, Soft UI, Light/Dark e arenas antigas) preservando motor e backend (`ADR-001`, `ADR-002`).
+- [x] Fundação CSS mobile-first, `CONSTRAINTS.md` atualizado e ADRs registrados.
+- [ ] Implementação visual dos mockups Figma de `Início`, `Modais` e `Lobby` (`docs/handoffs/chalk-ui-iteration.md`).
+- [ ] Design no Figma e implementação incremental das fases pós-lobby (`PPT`, `Espectro`, `Revelação`, `Vitória`).

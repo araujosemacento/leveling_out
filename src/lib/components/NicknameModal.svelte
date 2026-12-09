@@ -1,8 +1,4 @@
 <script lang="ts">
-	import { fade, fly } from 'svelte/transition';
-	import IconVial from '~icons/game-icons/vial';
-	import IconArrowRight from '~icons/lucide/arrow-right';
-	import IconUndo from '~icons/lucide/undo-2';
 	import { resolve } from '$app/paths';
 	import { validateNickname } from '$lib/engine/input/sanitize';
 
@@ -26,19 +22,12 @@
 
 	let validation = $derived(validateNickname(rawNickname));
 	let hasInteracted = $state(false);
+	let isRoomFull = $derived(/lotação máxima|4 jogadores|cheia/i.test(erroIngresso));
 
-	// Feedback de erro visual prioritário: erro vindo do servidor/submissão ou validação em tempo real
 	let feedbackErro = $derived(
 		erroIngresso ||
 			(hasInteracted && !validation.valido ? (validation.erro ?? 'Nickname inválido') : '')
 	);
-
-	function autofocus(node: HTMLInputElement) {
-		requestAnimationFrame(() => {
-			node.focus();
-			node.select();
-		});
-	}
 
 	function handleInput() {
 		hasInteracted = true;
@@ -50,79 +39,75 @@
 
 {#if isOpen}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
-		transition:fade={{ duration: 200 }}
+		class="fixed inset-0 z-50 flex items-center justify-center bg-board-overlay p-4 backdrop-blur-sm"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="modal-apelido-titulo"
 	>
 		<div
-			class="flex w-full max-w-md flex-col items-center rounded-3xl border border-border-subtle bg-bg-base p-6 shadow-2xl sm:p-8"
-			in:fly={{ y: 20, duration: 300 }}
+			class="flex w-full max-w-lg flex-col items-center gap-6 border-2 border-chalk-line bg-board p-6 text-center sm:p-10"
 		>
-			<div
-				class="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent"
-			>
-				<IconVial class="h-8 w-8" />
-			</div>
-
-			<h2 class="text-center font-subheading text-xl text-text-primary sm:text-2xl">
-				Identifique-se para entrar
-			</h2>
-
-			<p class="mt-1.5 text-center font-util-body text-xs text-text-muted sm:text-sm">
-				Você está prestes a ingressar na sala <strong class="font-code text-accent"
-					>{roomCode}</strong
-				>
-			</p>
-
-			<form onsubmit={onSubmit} class="mt-6 flex w-full flex-col items-center">
-				<div class="relative w-full">
-					<input
-						type="text"
-						bind:value={rawNickname}
-						oninput={handleInput}
-						placeholder="Seu apelido..."
-						maxlength="20"
-						autocomplete="off"
-						spellcheck="false"
-						disabled={statusConexao === 'CONECTANDO'}
-						use:autofocus
-						class="w-full border-b-2 {feedbackErro
-							? 'border-secondary focus:border-secondary'
-							: 'border-border-medium focus:border-accent'} bg-transparent px-3 py-3 text-center font-subheading text-2xl text-text-primary placeholder:text-text-subtle/50 focus:outline-none sm:text-3xl"
-					/>
-				</div>
-
-				{#if feedbackErro}
-					<div
-						role="alert"
-						aria-live="assertive"
-						class="mt-4 flex items-center justify-center gap-2 rounded-xl border border-secondary/30 bg-secondary-soft px-4 py-2.5 text-center text-xs text-secondary"
-						transition:fade={{ duration: 150 }}
-					>
-						<span class="font-util-body font-semibold">{feedbackErro}</span>
-					</div>
-				{/if}
-
-				<button
-					type="submit"
-					disabled={statusConexao === 'CONECTANDO' || !validation.valido}
-					class="btn-soft-elevated group mt-7 flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 font-util-heading text-sm font-semibold tracking-wide disabled:pointer-events-none disabled:opacity-50"
-				>
-					<span>
-						{statusConexao === 'CONECTANDO' ? 'Validando no servidor...' : 'Entrar na Sala'}
-					</span>
-					<IconArrowRight
-						class="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
-					/>
-				</button>
-
+			{#if isRoomFull}
+				<h2 id="modal-apelido-titulo" class="font-title text-3xl text-chalk sm:text-4xl">
+					Sala cheia
+				</h2>
+				<div class="h-0.5 w-48 bg-chalk-line"></div>
+				<p class="font-body text-base text-chalk-muted sm:text-lg">
+					Esta sala já atingiu o limite de 4 jogadores.
+				</p>
 				<a
 					href={resolve('/')}
-					class="group mt-4 flex items-center justify-center gap-1.5 font-util-body text-xs text-text-muted transition-colors hover:text-accent sm:text-sm"
+					class="inline-flex min-h-11 min-w-11 items-center justify-center border-b-2 border-chalk-line px-6 py-2 font-sub text-2xl text-chalk hover:opacity-80"
 				>
-					<span>Código errado? Voltar e corrigir a sala</span>
-					<IconUndo class="h-3.5 w-3.5" />
+					Voltar
 				</a>
-			</form>
+			{:else}
+				<h2 id="modal-apelido-titulo" class="sr-only">Identifique-se para entrar na sala</h2>
+				<p class="font-body text-sm text-chalk-muted">
+					Sala: <span class="font-code text-chalk">{roomCode}</span>
+				</p>
+
+				<form onsubmit={onSubmit} class="flex w-full flex-col items-center gap-6">
+					<div class="w-full">
+						<label for="nickname-input" class="sr-only">Nome de usuário</label>
+						<input
+							id="nickname-input"
+							type="text"
+							bind:value={rawNickname}
+							oninput={handleInput}
+							placeholder="Usuário"
+							maxlength="20"
+							autocomplete="off"
+							spellcheck="false"
+							disabled={statusConexao === 'CONECTANDO'}
+							class="min-h-12 w-full border-b-2 {feedbackErro
+								? 'border-chalk-danger'
+								: 'border-chalk-line'} bg-transparent px-3 py-2 text-center font-body text-2xl text-chalk placeholder:text-chalk-faint focus:border-chalk focus:outline-none sm:text-3xl"
+						/>
+					</div>
+
+					{#if feedbackErro}
+						<p role="alert" aria-live="assertive" class="font-body text-sm text-chalk-danger">
+							{feedbackErro}
+						</p>
+					{/if}
+
+					<button
+						type="submit"
+						disabled={statusConexao === 'CONECTANDO' || !validation.valido}
+						class="min-h-11 min-w-11 cursor-pointer border-b-2 border-transparent px-6 py-2 font-sub text-2xl text-chalk transition-colors hover:border-chalk disabled:cursor-not-allowed disabled:opacity-40 sm:text-3xl"
+					>
+						{statusConexao === 'CONECTANDO' ? 'Entrando...' : 'Entrar'}
+					</button>
+
+					<a
+						href={resolve('/')}
+						class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 font-body text-sm text-chalk-muted underline hover:text-chalk"
+					>
+						Voltar ao início
+					</a>
+				</form>
+			{/if}
 		</div>
 	</div>
 {/if}
