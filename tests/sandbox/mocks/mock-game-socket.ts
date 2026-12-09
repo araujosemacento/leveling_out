@@ -1,8 +1,19 @@
+import {
+	areaToPercent,
+	areaToPercentInt,
+	clampSignedArea,
+	getRockMetricsFromSpectrum,
+	ladoFromSignedArea,
+	percentToSignedArea,
+	sanitizeScaleDesenho
+} from '$lib/engine/render/rock-area';
 import { calculateScore } from '$lib/engine/update/score-rules';
 import type {
 	LobbyTeamChoice,
 	PptMove,
+	RockSide,
 	RoundHistoryEntry,
+	ScaleMode,
 	SnapshotSalaProjetado,
 	SpectrumCard,
 	TeamId
@@ -19,6 +30,13 @@ import {
 export type SocketStatus = 'DESCONECTADO' | 'CONECTANDO' | 'CONECTADO' | 'ERRO';
 export type RevealTierTrigger = 'NA_MOSCA' | 'MUITO_PERTO' | 'PERTO' | 'FORA_DA_MARGEM';
 
+export interface ScaleStreamData {
+	areaPx2?: number;
+	lado?: RockSide;
+	modo?: ScaleMode;
+	desenho?: string;
+}
+
 export interface GameSocketCallbacks {
 	onWelcome?: (data: {
 		playerId: string;
@@ -28,7 +46,7 @@ export interface GameSocketCallbacks {
 		salaCodigo: string;
 	}) => void;
 	onSync?: (snapshot: SnapshotSalaProjetado) => void;
-	onSliderStream?: (posicao: number) => void;
+	onSliderStream?: (posicao: number, scale?: ScaleStreamData) => void;
 	onKicked?: (motivo?: string) => void;
 	onBanned?: (motivo?: string) => void;
 	onNotification?: (mensagem: string, tipo?: 'info' | 'sucesso' | 'erro') => void;
@@ -91,6 +109,7 @@ class SandboxController {
 	private lastCodificadorByTeam: Partial<Record<TeamId, string>> = {};
 	private lastLiderByTeam: Partial<Record<TeamId, string>> = {};
 	private lockedHiddenTarget: number | null = null;
+	private hasExplicitScaleInput = false;
 	private listeners = new Set<() => void>();
 
 	constructor() {
@@ -221,6 +240,7 @@ class SandboxController {
 
 		this.activePresetId = presetId;
 		this.lockedHiddenTarget = null;
+		this.hasExplicitScaleInput = false;
 		this.lastCodificadorByTeam = {};
 		this.lastLiderByTeam = {};
 
@@ -273,6 +293,10 @@ class SandboxController {
 		const fase = this.rawSnapshot.fase;
 		if (this.rawSnapshot.rodadaAtiva && (fase === 'RODADA_DICA' || fase === 'RODADA_PALPITE')) {
 			this.rawSnapshot.rodadaAtiva.metaOculta = clamped;
+			if (this.rawSnapshot.rodadaAtiva.metaAreaPx2 !== undefined) {
+				this.rawSnapshot.rodadaAtiva.metaAreaPx2 =
+					getRockMetricsFromSpectrum(clamped).signedAreaPx2;
+			}
 			this.emitSyncToSocket(false);
 			this.logAction('SET_HIDDEN_TARGET', `Meta oculta ajustada para ${clamped}%`);
 		}
@@ -296,6 +320,7 @@ class SandboxController {
 
 	public triggerRevealWithScore(tier: RevealTierTrigger) {
 		this.clearTimers();
+		this.hasExplicitScaleInput = false;
 
 		if (!this.rawSnapshot.jogadores || this.rawSnapshot.jogadores.length < 4) {
 			this.rawSnapshot.jogadores = JSON.parse(
@@ -371,6 +396,9 @@ class SandboxController {
 			} else {
 				const player = SANDBOX_PLAYERS[this.activePovId] || SANDBOX_PLAYERS.p1;
 				const projected = projectSnapshotForPlayer(this.rawSnapshot, this.activePovId);
+				if (projected.rodadaAtiva && projected.rodadaAtiva.metaOculta == null) {
+					projected.rodadaAtiva.metaAreaPx2 = null;
+				}
 
 				this.activeSocket.callbacks.onWelcome?.({
 					playerId: player.id,
@@ -539,6 +567,7 @@ class SandboxController {
 			espectroEsquerda: carta.esquerda || carta.left || 'Insosso',
 			espectroDireita: carta.direita || carta.right || 'Salgado',
 			metaOculta,
+			metaAreaPx2: getRockMetricsFromSpectrum(metaOculta).signedAreaPx2,
 			dica: '',
 			palpite: 50,
 			prazoEspectro: null
@@ -575,6 +604,10 @@ class SandboxController {
 			this.rawSnapshot.rodadaAtiva.dica = dica;
 			this.rawSnapshot.rodadaAtiva.palpite = 50;
 			this.rawSnapshot.rodadaAtiva.sliderPosicao = 50;
+			this.rawSnapshot.rodadaAtiva.palpiteAreaPx2 = 0;
+			this.rawSnapshot.rodadaAtiva.palpiteLado = 'none';
+			this.rawSnapshot.rodadaAtiva.palpiteModo = '';
+			this.rawSnapshot.rodadaAtiva.palpiteDesenho = '';
 
 			if (this._autoFollowPov && this.rawSnapshot.rodadaAtiva.palpiteiroId) {
 				this.activePovId = this.rawSnapshot.rodadaAtiva.palpiteiroId;
@@ -597,9 +630,14 @@ class SandboxController {
 		const rodada = this.rawSnapshot.rodadaAtiva;
 		if (!rodada) return;
 		const meta = rodada.metaOculta ?? 50;
+		const metaArea =
+			rodada.metaAreaPx2 != null && Number.isFinite(rodada.metaAreaPx2)
+				? clampSignedArea(rodada.metaAreaPx2)
+				: getRockMetricsFromSpectrum(meta).signedAreaPx2;
+		const metaAreaPct = areaToPercent(metaArea);
 		const offset = Math.floor(Math.random() * 17) - 8;
-		const target = clampInt(meta + offset, 5, 95);
-		const start = rodada.palpite ?? 50;
+		const target = clampInt(metaAreaPct + offset, 5, 95);
+		const start = rodada.sliderPosicao ?? rodada.palpite ?? 50;
 		const totalFrames = 12;
 
 		for (let i = 1; i <= totalFrames; i++) {
@@ -608,9 +646,22 @@ class SandboxController {
 					if (this.rawSnapshot.fase !== 'RODADA_PALPITE' || !this.rawSnapshot.rodadaAtiva) return;
 					const progress = i / totalFrames;
 					const pos = clampInt(start + (target - start) * progress, 0, 100);
-					this.rawSnapshot.rodadaAtiva.palpite = pos;
+					const signedArea = percentToSignedArea(pos);
+					const lado = ladoFromSignedArea(signedArea);
+					const palpiteInt = areaToPercentInt(signedArea);
+					this.hasExplicitScaleInput = true;
+					this.rawSnapshot.rodadaAtiva.palpite = palpiteInt;
 					this.rawSnapshot.rodadaAtiva.sliderPosicao = pos;
-					this.activeSocket?.callbacks.onSliderStream?.(pos);
+					this.rawSnapshot.rodadaAtiva.palpiteAreaPx2 = signedArea;
+					this.rawSnapshot.rodadaAtiva.palpiteLado = lado;
+					this.rawSnapshot.rodadaAtiva.palpiteModo = 'rock';
+					this.rawSnapshot.rodadaAtiva.palpiteDesenho = '';
+					this.activeSocket?.callbacks.onSliderStream?.(pos, {
+						areaPx2: signedArea,
+						lado,
+						modo: 'rock',
+						desenho: ''
+					});
 					this.notify();
 
 					if (i === totalFrames) {
@@ -631,8 +682,31 @@ class SandboxController {
 		if (!rodada) return;
 
 		const meta = rodada.metaOculta ?? 50;
-		const palpite = clampInt(rodada.palpite ?? 50, 0, 100);
-		const score = calculateScore(meta, palpite);
+		let palpite: number;
+		let score: ReturnType<typeof calculateScore>;
+		let metaArea: number | undefined = rodada.metaAreaPx2 ?? undefined;
+		let palpiteArea: number | undefined = rodada.palpiteAreaPx2 ?? undefined;
+
+		if (this.hasExplicitScaleInput || rodada.metaAreaPx2 != null) {
+			metaArea =
+				rodada.metaAreaPx2 != null && Number.isFinite(rodada.metaAreaPx2)
+					? clampSignedArea(rodada.metaAreaPx2)
+					: getRockMetricsFromSpectrum(meta).signedAreaPx2;
+			const metaAreaPct = areaToPercentInt(metaArea);
+			const resolvedPalpiteArea =
+				rodada.palpiteAreaPx2 != null && Number.isFinite(rodada.palpiteAreaPx2)
+					? clampSignedArea(rodada.palpiteAreaPx2)
+					: percentToSignedArea(rodada.palpite ?? 50);
+			palpite = areaToPercentInt(resolvedPalpiteArea);
+			score = calculateScore(metaAreaPct, palpite);
+			rodada.metaAreaPx2 = metaArea;
+			rodada.palpiteAreaPx2 = resolvedPalpiteArea;
+			palpiteArea = resolvedPalpiteArea;
+		} else {
+			palpite = clampInt(rodada.palpite ?? 50, 0, 100);
+			score = calculateScore(meta, palpite);
+		}
+
 		const tierGo = score.tier === 'ERRO' ? 'FORA_DA_MARGEM' : score.tier;
 		const equipe: TeamId = rodada.equipe ?? this.rawSnapshot.equipeAtiva ?? 'A';
 
@@ -658,7 +732,9 @@ class SandboxController {
 			espectroEsquerda: rodada.espectroEsquerda ?? 'Insosso',
 			espectroDireita: rodada.espectroDireita ?? 'Salgado',
 			metaOculta: meta,
+			metaAreaPx2: metaArea,
 			palpite,
+			palpiteAreaPx2: palpiteArea,
 			dica: rodada.dica ?? '',
 			pontos: score.points,
 			tier: score.tier,
@@ -801,15 +877,65 @@ class SandboxController {
 
 			case 'SLIDER_MOVER':
 			case 'MOVER_SLIDER': {
-				const pos = clampInt(Number(payload.posicao), 0, 100);
-				if (this.rawSnapshot.rodadaAtiva) {
-					if (this.rawSnapshot.rodadaAtiva.palpite === pos) {
+				const hasArea = typeof payload.areaPx2 === 'number' && Number.isFinite(payload.areaPx2);
+				const hasScalePayload =
+					hasArea ||
+					payload.lado !== undefined ||
+					payload.modo !== undefined ||
+					payload.desenho !== undefined;
+				if (hasScalePayload) {
+					this.hasExplicitScaleInput = true;
+				}
+
+				const rawPos = Number(payload.posicao);
+				const clampedFloatPos = Number.isFinite(rawPos) ? Math.max(0, Math.min(100, rawPos)) : 50;
+				const signedArea = hasArea
+					? clampSignedArea(payload.areaPx2)
+					: percentToSignedArea(clampedFloatPos);
+				const pos = hasArea ? areaToPercent(signedArea) : clampedFloatPos;
+				const palpiteInt = hasArea
+					? areaToPercentInt(signedArea)
+					: clampInt(clampedFloatPos, 0, 100);
+				const lado = ladoFromSignedArea(signedArea);
+				const modo: ScaleMode = payload.modo === 'draw' ? 'draw' : 'rock';
+				const prevDesenho = sanitizeScaleDesenho(
+					this.rawSnapshot.rodadaAtiva?.palpiteDesenho ?? ''
+				);
+				const desenho =
+					modo === 'draw'
+						? typeof payload.desenho === 'string'
+							? sanitizeScaleDesenho(payload.desenho)
+							: prevDesenho
+						: '';
+
+				const rodada = this.rawSnapshot.rodadaAtiva;
+				if (rodada) {
+					if (!hasScalePayload && rodada.palpite === palpiteInt) {
 						break;
 					}
-					this.rawSnapshot.rodadaAtiva.palpite = pos;
-					this.rawSnapshot.rodadaAtiva.sliderPosicao = pos;
+					if (
+						hasScalePayload &&
+						rodada.palpiteAreaPx2 === signedArea &&
+						rodada.palpiteLado === lado &&
+						rodada.palpiteModo === modo &&
+						(rodada.palpiteDesenho ?? '') === desenho
+					) {
+						break;
+					}
+					rodada.palpite = palpiteInt;
+					rodada.sliderPosicao = pos;
+					rodada.palpiteAreaPx2 = signedArea;
+					rodada.palpiteLado = lado;
+					rodada.palpiteModo = modo;
+					rodada.palpiteDesenho = desenho;
 				}
-				this.activeSocket?.callbacks.onSliderStream?.(pos);
+
+				this.activeSocket?.callbacks.onSliderStream?.(pos, {
+					areaPx2: signedArea,
+					lado,
+					modo,
+					desenho
+				});
 				this.notify();
 				break;
 			}
@@ -825,6 +951,7 @@ class SandboxController {
 				this.lastCodificadorByTeam = {};
 				this.lastLiderByTeam = {};
 				this.lockedHiddenTarget = null;
+				this.hasExplicitScaleInput = false;
 				this.rawSnapshot.fase = 'INICIATIVA';
 				this.rawSnapshot.rodada = 1;
 				this.rawSnapshot.equipeAtiva = 'A';
@@ -858,6 +985,7 @@ class SandboxController {
 				this.lastCodificadorByTeam = {};
 				this.lastLiderByTeam = {};
 				this.lockedHiddenTarget = null;
+				this.hasExplicitScaleInput = false;
 				this.rawSnapshot.fase = 'LOBBY';
 				this.rawSnapshot.rodada = 1;
 				this.rawSnapshot.equipeAtiva = 'A';
@@ -978,8 +1106,8 @@ export class GameSocket {
 		return this.enviar('SUBMETER_DICA', { dica });
 	}
 
-	public moverSlider(posicao: number) {
-		return this.enviar('SLIDER_MOVER', { posicao });
+	public moverSlider(posicao: number, scaleData?: ScaleStreamData) {
+		return this.enviar('SLIDER_MOVER', scaleData ? { posicao, ...scaleData } : { posicao });
 	}
 
 	public confirmarPalpite() {

@@ -15,6 +15,7 @@ import {
 	createSubmitGuessAction,
 	createSubmitPptAction,
 	createSwitchTeamAction,
+	createUpdateScaleAction,
 	createUpdateSliderAction,
 	createVoteSpectrumAction
 } from './input';
@@ -24,6 +25,7 @@ import {
 	getPptProjection,
 	getRevealProjection,
 	getRoundSpectrumProjection,
+	getScaleRoundProjection,
 	getScoreBoardProjection,
 	getSpectrumPickerProjection,
 	getTubeProjection,
@@ -32,6 +34,7 @@ import {
 	type PlayerRoleProjection,
 	type PptProjection,
 	type RevealProjection,
+	type ScaleRoundProjection,
 	type ScoreBoardProjection,
 	type SpectrumPickerProjection,
 	type SpectrumProjection,
@@ -45,6 +48,7 @@ import type {
 	LobbyTeamChoice,
 	Player,
 	PptMove,
+	ScalePreviewPayload,
 	SpectrumCard,
 	SnapshotSalaProjetado,
 	TeamId
@@ -149,6 +153,10 @@ export class GameEngine {
 		this.dispatch(createUpdateSliderAction(palpite));
 	}
 
+	public updateScalePreview(payload: ScalePreviewPayload): void {
+		this.dispatch(createUpdateScaleAction(payload));
+	}
+
 	public submitGuess(palpite: number): void {
 		this.dispatch(createSubmitGuessAction(palpite));
 	}
@@ -246,6 +254,12 @@ export class GameEngine {
 
 	public getRevealProjection(playerId: string | null = this.state.meuJogadorId): RevealProjection {
 		return getRevealProjection(this.state, playerId);
+	}
+
+	public getScaleRoundProjection(
+		playerId: string | null = this.state.meuJogadorId
+	): ScaleRoundProjection {
+		return getScaleRoundProjection(this.state, playerId);
 	}
 
 	public getVictoryProjection(

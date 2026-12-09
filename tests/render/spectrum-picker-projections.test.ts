@@ -9,7 +9,7 @@ describe('Projeções de Escolha de Espectro (getSpectrumPickerProjection)', () 
 			id: 'c1',
 			left: 'Insosso',
 			right: 'Salgado',
-			categoria: 'Sensoriais'
+			categoria: 'Sensorial'
 		},
 		{
 			id: 'c2',
@@ -70,7 +70,8 @@ describe('Projeções de Escolha de Espectro (getSpectrumPickerProjection)', () 
 		expect(proj.equipeAtivaNome).toBe('Pato');
 		expect(proj.cartas.length).toBe(2);
 		expect(proj.podeConfirmar).toBe(true);
-		expect(proj.statusMensagem).toContain('Você é o Líder da rodada');
+		expect(proj.statusMensagem).toBe('Você é o Líder da rodada');
+		expect(proj.statusDica).toBe('Selecione e confirme o tema da sua equipe.');
 	});
 
 	test('deve projetar o Parceiro da Equipe Ativa como votante', () => {
@@ -81,7 +82,8 @@ describe('Projeções de Escolha de Espectro (getSpectrumPickerProjection)', () 
 		expect(proj.souParceiroVotante).toBe(true);
 		expect(proj.souEspectador).toBe(false);
 		expect(proj.podeConfirmar).toBe(false);
-		expect(proj.statusMensagem).toContain('Alice está escolhendo a carta');
+		expect(proj.statusMensagem).toBe('Vote no seu tema preferido');
+		expect(proj.statusDica).toContain('Alice tem a decisão final');
 	});
 
 	test('deve projetar os adversários da Equipe B e espectadores como observadores em tempo real', () => {
@@ -92,9 +94,8 @@ describe('Projeções de Escolha de Espectro (getSpectrumPickerProjection)', () 
 		expect(projP3.souParceiroVotante).toBe(false);
 		expect(projP3.souEspectador).toBe(true);
 		expect(projP3.cartas.length).toBe(2);
-		expect(projP3.statusMensagem).toContain(
-			'Alice (Equipe Pato) está escolhendo a carta da rodada'
-		);
+		expect(projP3.statusMensagem).toContain('Alice (Equipe Pato) está escolhendo o tema da rodada');
+		expect(projP3.statusDica).toBeUndefined();
 	});
 
 	test('deve posicionar o ícone de mão levantada na carta votada pelo parceiro', () => {

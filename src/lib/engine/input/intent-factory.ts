@@ -5,7 +5,13 @@
  */
 
 import { clampGuess, sanitizeClue, sanitizeNickname } from './sanitize';
-import type { GameAction, LobbyTeamChoice, PptMove, SpectrumCard } from '../types';
+import type {
+	GameAction,
+	LobbyTeamChoice,
+	PptMove,
+	ScalePreviewPayload,
+	SpectrumCard
+} from '../types';
 
 export function createSetPlayerAction(
 	id: string,
@@ -102,6 +108,26 @@ export function createUpdateSliderAction(rawPalpite: unknown): GameAction {
 		type: 'UPDATE_SLIDER_PREVIEW',
 		payload: {
 			palpite: clampGuess(rawPalpite)
+		}
+	};
+}
+
+export function createUpdateScaleAction(payload: ScalePreviewPayload): GameAction {
+	const rawPos = Number(payload.posicao);
+	const posicao = Number.isFinite(rawPos) ? Math.max(0, Math.min(100, rawPos)) : 50;
+	const areaPx2 =
+		typeof payload.areaPx2 === 'number' && Number.isFinite(payload.areaPx2)
+			? payload.areaPx2
+			: undefined;
+
+	return {
+		type: 'UPDATE_SCALE_PREVIEW',
+		payload: {
+			posicao,
+			areaPx2,
+			lado: payload.lado,
+			modo: payload.modo,
+			desenho: typeof payload.desenho === 'string' ? payload.desenho : undefined
 		}
 	};
 }

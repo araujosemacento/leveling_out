@@ -36,8 +36,10 @@ Não há alternância entre tema claro e tema escuro (`data-theme` e prefixo Tai
 
 1. **Alvos Táteis (`>= 44px`):** Todos os controles interativos (`<button>`, links de ação e gatilhos de dica/moderação) devem manter área clicável mínima de `44px x 44px` (`min-h-11 min-w-11` ou `.touch-target`).
 2. **Responsividade Sem Scroll Horizontal:** Layout pensado primeiro para `360px` (`grid-cols-1` empilhado, espaçamentos fluidos) escalando para multi-colunas em `md:` (`768px+`), protegido por `min-height: 100dvh` e `overflow-x: clip`.
-3. **Botão em Giz sem Caixa:** Ações principais não usam fundo preenchido nem bordas arredondadas flutuantes; o estado hover/focus destaca um sublinhado em giz animado da esquerda para a direita.
-4. **Acessibilidade de Movimento:** Toda animação decorativa (sublinhado de hover, cursor piscante, abertura de dica) respeita `@media (prefers-reduced-motion: reduce)`.
+3. **Botão em Giz sem Caixa e Poeira de Giz:** Ações principais não usam fundo preenchido nem bordas arredondadas flutuantes; o estado hover/focus destaca um sublinhado em giz animado da esquerda para a direita acompanhado de micropartículas CSS de poeira de giz (`chalk-dust-fall`), também acionadas na digitação em `ChalkInput`.
+4. **Texturas de Giz (`Chalk Regular` e `Chalk Thin`):** Filtros SVG globais em `src/routes/+layout.svelte` (`#chalk-regular` para títulos, botões, divisórias e ícones; `#chalk-thin` para subtítulos e placares `>= 16px`). Proibido aplicar sobre `<body>`, `<canvas>`, grupos em rotação 60fps ou textos pequenos (`text-xs`/`text-sm`).
+5. **Cursor de Giz e Estabilidade Zero-CLS:** Em dispositivos desktop (`hover: hover` e `pointer: fine`), `static/chalk.png` atua como cursor de giz inclusive sobre o `<canvas>` da balança. Contadores usam `tabular-nums` com largura fixa e notificações/votos preservam slots reservados para evitar deslocamentos de layout e manter todas as telas centradas em Full HD sem scroll vertical.
+6. **Acessibilidade de Movimento:** Toda animação decorativa (sublinhado de hover, poeira de giz, cursor piscante, gravidade do desenho na balança, batida de PPT) respeita `@media (prefers-reduced-motion: reduce)`.
 
 ---
 

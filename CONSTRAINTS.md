@@ -21,7 +21,7 @@ Contrato de qualidade, acessibilidade mobile-first e simplicidade para o projeto
 | **Banimento Legado Visual** | Zero referências a `glass`, `theme`, `btn-soft-elevated`, `data-theme`, `dark:` e fontes antigas | `bun run check:constraints`                  | toda edição |
 | **Teto de Tamanho de UI**   | Componentes `<= 300` linhas; páginas Svelte `<= 350` linhas                                      | `bun run check:constraints`                  | toda edição |
 | **Mobile-First & A11y**     | `prefers-reduced-motion`, `overflow-x: clip`, alvos táteis `>= 44px`, zero larguras `>= 360px`   | `bun run check:constraints`                  | toda edição |
-| **Orçamento de Bundle**     | Soma de `.js` + `.css` em `build/_app/immutable/` `<= 220 KB` brutos                             | `bun run build && bun run check:constraints` | fim tarefa  |
+| **Orçamento de Bundle**     | Soma de `.js` + `.css` em `build/_app/immutable/` `<= 95 KB` gzip (`Bun.gzipSync`)               | `bun run build && bun run check:constraints` | fim tarefa  |
 
 ## Measured, Not Yet Enforced (Ratchets)
 

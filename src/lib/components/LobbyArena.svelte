@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ChalkButton from './ChalkButton.svelte';
+	import { teamBorderClass, teamTextClass } from './scale-geometry';
 	import type { LobbyProjection } from '$lib/engine/render/projections';
 	import type { LobbyTeamChoice } from '$lib/engine/types';
 
@@ -21,143 +23,273 @@
 		onKickPlayer?: (playerId: string, playerName: string) => void;
 		onBanPlayer?: (playerId: string, playerName: string) => void;
 	}>();
+
+	let openMenuPlayerId = $state<string | null>(null);
+	let menuContainerEl = $state<HTMLDivElement | null>(null);
+	const triggerRefs: Record<string, HTMLButtonElement> = {};
+
+	function registerTrigger(node: HTMLButtonElement, id: string) {
+		triggerRefs[id] = node;
+		return {
+			update(nextId: string) {
+				if (nextId !== id) {
+					delete triggerRefs[id];
+					id = nextId;
+					triggerRefs[id] = node;
+				}
+			},
+			destroy: () => delete triggerRefs[id]
+		};
+	}
+
+	let columns = $derived([
+		{
+			team: 'A' as LobbyTeamChoice,
+			title: 'Pato',
+			members: lobby?.membrosPato || [],
+			countLabel: `${(lobby?.membrosPato || []).length}/2`,
+			canJoin: Boolean(lobby?.podeEscolherPato),
+			joinLabel: '+ Entrar',
+			hasBorderRight: true
+		},
+		{
+			team: 'ALEATORIO' as LobbyTeamChoice,
+			title: 'Aleatório',
+			members: lobby?.membrosAleatorio || [],
+			countLabel: String((lobby?.membrosAleatorio || []).length),
+			canJoin: true,
+			joinLabel: '+ Sortear',
+			hasBorderRight: true
+		},
+		{
+			team: 'B' as LobbyTeamChoice,
+			title: 'Ganso',
+			members: lobby?.membrosGanso || [],
+			countLabel: `${(lobby?.membrosGanso || []).length}/2`,
+			canJoin: Boolean(lobby?.podeEscolherGanso),
+			joinLabel: '+ Entrar',
+			hasBorderRight: false
+		}
+	]);
+
+	function closeMenu(restoreFocus = false) {
+		const prevId = openMenuPlayerId;
+		openMenuPlayerId = null;
+		if (restoreFocus && prevId && triggerRefs[prevId]?.isConnected) triggerRefs[prevId].focus();
+	}
+
+	function togglePlayerMenu(playerId: string) {
+		if (openMenuPlayerId === playerId) return closeMenu(false);
+		openMenuPlayerId = playerId;
+		queueMicrotask(() => {
+			menuContainerEl?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+		});
+	}
+
+	function handleMenuKeyDown(e: KeyboardEvent) {
+		if (!menuContainerEl) return;
+		const items = Array.from(
+			menuContainerEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+		);
+		if (items.length === 0) return;
+
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+			const nextIdx =
+				e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length;
+			items[nextIdx]?.focus();
+		}
+	}
+
+	function triggerModeration(action: 'kick' | 'ban', membro: LobbyMember) {
+		closeMenu(false);
+		if (action === 'kick') onKickPlayer?.(membro.id, membro.nome);
+		else onBanPlayer?.(membro.id, membro.nome);
+	}
+
+	$effect(() => {
+		const currentMenuId = openMenuPlayerId;
+		if (!currentMenuId) return;
+		const activeId: string = currentMenuId;
+
+		const allMembers = [
+			...(lobby?.membrosPato || []),
+			...(lobby?.membrosAleatorio || []),
+			...(lobby?.membrosGanso || [])
+		];
+		if (!allMembers.some((m: LobbyMember) => m.id === activeId)) {
+			openMenuPlayerId = null;
+			return;
+		}
+
+		function onKeyDown(e: KeyboardEvent) {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				closeMenu(true);
+			}
+		}
+
+		function onPointerDown(e: PointerEvent) {
+			const target = e.target as Node | null;
+			if (!target) return;
+			const activeTrigger = triggerRefs[activeId];
+			if (menuContainerEl?.contains(target) || activeTrigger?.contains(target)) return;
+			closeMenu(false);
+		}
+
+		document.addEventListener('keydown', onKeyDown);
+		document.addEventListener('pointerdown', onPointerDown);
+
+		return () => {
+			document.removeEventListener('keydown', onKeyDown);
+			document.removeEventListener('pointerdown', onPointerDown);
+		};
+	});
 </script>
 
-{#snippet playerRow(membro: LobbyMember)}
-	<li class="flex min-h-11 items-center justify-between gap-2">
-		<div class="flex min-w-0 items-baseline gap-2">
+{#snippet playerRow(membro: LobbyMember, team: LobbyTeamChoice)}
+	<li class="relative flex min-h-11 items-center justify-between gap-2">
+		<div class="flex min-w-0 items-center gap-1.5">
 			<span class="truncate font-body text-xl text-chalk">{membro.nome}</span>
 			{#if membro.isHost}
-				<span class="font-body text-xs text-chalk-muted">[Anfitrião]</span>
+				<svg
+					width="16"
+					height="16"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.9"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					class="shrink-0 text-chalk"
+					aria-hidden="true"
+				>
+					<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4z" />
+				</svg>
+				<span class="sr-only">Anfitrião</span>
 			{/if}
 			{#if membro.id === localPlayerId}
-				<span class="font-body text-xs text-chalk-faint">(você)</span>
+				<span
+					class="shrink-0 font-body text-xs {team === 'ALEATORIO'
+						? 'text-chalk-muted'
+						: teamTextClass(team)}">(você)</span
+				>
 			{/if}
 		</div>
 
 		{#if lobby?.isHost && membro.id !== localPlayerId}
-			<div class="flex shrink-0 items-center gap-1">
+			<div class="relative shrink-0">
 				<button
 					type="button"
-					onclick={() => onKickPlayer?.(membro.id, membro.nome)}
-					class="min-h-11 min-w-11 cursor-pointer px-2 font-body text-xs text-chalk-muted underline hover:text-chalk"
-					aria-label="Expulsar {membro.nome} da sala"
+					class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-chalk-muted transition-colors hover:text-chalk focus-visible:text-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chalk/80"
+					use:registerTrigger={membro.id}
+					aria-haspopup="menu"
+					aria-expanded={openMenuPlayerId === membro.id}
+					aria-controls="lobby-menu-{membro.id}"
+					aria-label="Ações para {membro.nome}"
+					onclick={() => togglePlayerMenu(membro.id)}
 				>
-					Expulsar
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+						<circle cx="12" cy="5" r="1.75" />
+						<circle cx="12" cy="12" r="1.75" />
+						<circle cx="12" cy="19" r="1.75" />
+					</svg>
 				</button>
-				<button
-					type="button"
-					onclick={() => onBanPlayer?.(membro.id, membro.nome)}
-					class="min-h-11 min-w-11 cursor-pointer px-2 font-body text-xs text-chalk-danger underline hover:opacity-80"
-					aria-label="Banir {membro.nome} da sala"
-				>
-					Banir
-				</button>
+
+				{#if openMenuPlayerId === membro.id}
+					<div
+						bind:this={menuContainerEl}
+						id="lobby-menu-{membro.id}"
+						role="menu"
+						aria-label="Ações de moderação para {membro.nome}"
+						tabindex="-1"
+						onkeydown={handleMenuKeyDown}
+						class="absolute top-full right-0 z-30 mt-1 flex min-w-36 flex-col border border-chalk-line/75 bg-board-elevated py-1 shadow-lg"
+					>
+						<button
+							type="button"
+							role="menuitem"
+							class="flex min-h-11 w-full cursor-pointer items-center px-4 text-left font-body text-base text-chalk transition-colors hover:bg-board focus-visible:bg-board focus-visible:outline-none"
+							onclick={() => triggerModeration('kick', membro)}
+						>
+							Expulsar
+						</button>
+						<button
+							type="button"
+							role="menuitem"
+							class="flex min-h-11 w-full cursor-pointer items-center px-4 text-left font-body text-base text-chalk-danger transition-colors hover:bg-board focus-visible:bg-board focus-visible:outline-none"
+							onclick={() => triggerModeration('ban', membro)}
+						>
+							Banir
+						</button>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</li>
 {/snippet}
 
-{#snippet teamColumn(
-	title: string,
-	team: 'A' | 'B',
-	members: LobbyMember[],
-	canJoin: boolean,
-	hasBorderRight: boolean
-)}
-	<section
-		class="flex flex-col gap-4 px-2 py-4 sm:px-6 {hasBorderRight
-			? 'border-b border-chalk-line/35 md:border-r md:border-b-0'
-			: ''}"
-	>
-		<header class="flex items-baseline justify-between border-b-2 border-chalk-line pb-2">
-			<h2 class="font-sub text-2xl text-chalk">{title}</h2>
-			<span class="font-body text-base text-chalk-muted">{members.length}/2</span>
-		</header>
-
-		<ul class="flex flex-1 flex-col gap-2">
-			{#each members as membro (membro.id)}
-				{@render playerRow(membro)}
-			{/each}
-		</ul>
-
-		{#if lobby?.minhaEquipe !== team && canJoin}
-			<button
-				type="button"
-				onclick={() => onSelectTeam(team)}
-				class="min-h-11 min-w-11 cursor-pointer self-start px-2 font-body text-base text-chalk-faint underline hover:text-chalk"
-			>
-				+ Entrar
-			</button>
-		{/if}
-	</section>
-{/snippet}
-
 <section class="flex w-full flex-col gap-8" aria-label="Distribuição de Equipes">
 	<div class="grid grid-cols-1 md:grid-cols-3">
-		{@render teamColumn(
-			'Pato',
-			'A',
-			lobby?.membrosPato || [],
-			Boolean(lobby?.podeEscolherPato),
-			true
-		)}
-
-		<section
-			class="flex flex-col gap-4 border-b border-chalk-line/35 px-2 py-4 sm:px-6 md:border-r md:border-b-0"
-		>
-			<header class="flex items-baseline justify-between border-b-2 border-chalk-line pb-2">
-				<h2 class="font-sub text-2xl text-chalk">Aleatório</h2>
-				<span class="font-body text-base text-chalk-muted">
-					{(lobby?.membrosAleatorio || []).length}
-				</span>
-			</header>
-
-			<ul class="flex flex-1 flex-col gap-2">
-				{#each lobby?.membrosAleatorio || [] as membro (membro.id)}
-					{@render playerRow(membro)}
-				{/each}
-			</ul>
-
-			{#if lobby?.minhaEquipe !== 'ALEATORIO'}
-				<button
-					type="button"
-					onclick={() => onSelectTeam('ALEATORIO')}
-					class="min-h-11 min-w-11 cursor-pointer self-start px-2 font-body text-base text-chalk-faint underline hover:text-chalk"
+		{#each columns as col (col.team)}
+			<section
+				class="flex flex-col gap-4 px-1 py-4 md:px-3 lg:px-6 {col.hasBorderRight
+					? 'border-b border-chalk-line/35 md:border-r md:border-b-0'
+					: ''}"
+			>
+				<header
+					class="chalk-regular flex items-baseline justify-between border-b-2 pb-2 {teamBorderClass(
+						col.team
+					)}"
 				>
-					+ Sortear
-				</button>
-			{/if}
-		</section>
+					<h2 class="font-sub text-2xl {teamTextClass(col.team)}">{col.title}</h2>
+					<span class="font-body text-base text-chalk-muted tabular-nums">{col.countLabel}</span>
+				</header>
 
-		{@render teamColumn(
-			'Ganso',
-			'B',
-			lobby?.membrosGanso || [],
-			Boolean(lobby?.podeEscolherGanso),
-			false
-		)}
+				<ul class="flex flex-1 flex-col gap-2 md:min-h-24">
+					{#each col.members as membro (membro.id)}
+						{@render playerRow(membro, col.team)}
+					{/each}
+				</ul>
+
+				<div class="min-h-11">
+					{#if lobby?.minhaEquipe !== col.team && col.canJoin}
+						<button
+							type="button"
+							class="min-h-11 min-w-11 cursor-pointer self-start px-2 font-body text-base text-chalk-muted transition-colors hover:text-chalk focus-visible:text-chalk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chalk/80"
+							onclick={() => onSelectTeam(col.team)}
+						>
+							{col.joinLabel}
+						</button>
+					{/if}
+				</div>
+			</section>
+		{/each}
 	</div>
 
 	<div class="flex flex-col items-center gap-2 pt-2 text-center">
 		{#if lobby?.isHost}
-			<button
+			<ChalkButton
 				type="button"
-				onclick={onStartMatch}
+				class="min-w-40"
 				disabled={!lobby?.podeIniciarPartida || isStartingMatch}
-				class="min-h-11 min-w-11 cursor-pointer border-b-2 border-transparent px-6 py-2 font-sub text-3xl text-chalk transition-colors hover:border-chalk disabled:cursor-not-allowed disabled:opacity-40 sm:text-4xl"
+				onclick={onStartMatch}
 			>
 				{isStartingMatch ? 'Iniciando...' : 'Iniciar'}
-			</button>
-			{#if !lobby?.quorumCompleto}
-				<p class="font-body text-sm text-chalk-muted">
-					Aguardando jogadores ({lobby?.totalJogadores || 0}/4)
-				</p>
-			{/if}
+			</ChalkButton>
+			<p
+				class="min-h-5 font-body text-sm text-chalk-muted tabular-nums transition-opacity duration-150 {lobby?.quorumCompleto
+					? 'opacity-0'
+					: 'opacity-100'}"
+				aria-hidden={lobby?.quorumCompleto}
+			>
+				Aguardando jogadores ({lobby?.totalJogadores || 0}/4)
+			</p>
 		{:else}
-			<p class="font-body text-lg text-chalk-muted">
+			<p class="min-h-7 font-body text-lg text-chalk-muted tabular-nums">
 				{lobby?.quorumCompleto
-					? 'Aguardando anfitrião iniciar...'
+					? 'Aguardando anfitrião...'
 					: `Aguardando jogadores (${lobby?.totalJogadores || 0}/4)...`}
 			</p>
 		{/if}

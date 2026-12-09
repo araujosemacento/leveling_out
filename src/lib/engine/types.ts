@@ -34,6 +34,18 @@ export interface SpectrumCard {
 
 export type ScoreTier = 'NA_MOSCA' | 'MUITO_PERTO' | 'PERTO' | 'ERRO';
 
+export type RockSide = 'left' | 'right' | 'none';
+
+export type ScaleMode = 'draw' | 'rock';
+
+export interface ScalePreviewPayload {
+	posicao: number;
+	areaPx2?: number;
+	lado?: RockSide;
+	modo?: ScaleMode;
+	desenho?: string;
+}
+
 export interface ScoreResult {
 	points: number;
 	diff: number;
@@ -49,7 +61,9 @@ export interface RoundHistoryEntry {
 	espectroEsquerda: string;
 	espectroDireita: string;
 	metaOculta: number;
+	metaAreaPx2?: number;
 	palpite: number;
+	palpiteAreaPx2?: number;
 	dica: string;
 	pontos: number;
 	tier: ScoreTier;
@@ -89,8 +103,13 @@ export interface RoundState {
 	 * até o evento autoritativo de revelação do servidor.
 	 */
 	metaOculta: number | null;
+	metaAreaPx2?: number | null;
 	dica: string | null;
 	palpite: number | null;
+	palpiteAreaPx2?: number | null;
+	palpiteLado?: RockSide | null;
+	palpiteModo?: ScaleMode | null;
+	palpiteDesenho?: string | null;
 	sliderPosicao?: number;
 	transicaoEm?: string | null;
 	resultado: ScoreResult | null;
@@ -179,7 +198,12 @@ export interface SnapshotSalaProjetado {
 		espectroDireita?: string;
 		dica?: string | null;
 		metaOculta?: number | null;
+		metaAreaPx2?: number | null;
 		palpite?: number | null;
+		palpiteAreaPx2?: number | null;
+		palpiteLado?: RockSide | string | null;
+		palpiteModo?: ScaleMode | string | null;
+		palpiteDesenho?: string | null;
 		sliderPosicao?: number | null;
 		pontos?: number;
 		tier?: string;
@@ -214,6 +238,7 @@ export type GameAction =
 	| { type: 'CONFIRM_SPECTRUM_INTENT'; payload: { cartaId: string } }
 	| { type: 'SUBMIT_CLUE_INTENT'; payload: { dica: string } }
 	| { type: 'UPDATE_SLIDER_PREVIEW'; payload: { palpite: number } }
+	| { type: 'UPDATE_SCALE_PREVIEW'; payload: ScalePreviewPayload }
 	| { type: 'SUBMIT_GUESS_INTENT'; payload: { palpite: number } }
 	| { type: 'REMATCH_INTENT' }
 	// Reconciliação autoritativa de rede via WebSocket (Servidor Go)

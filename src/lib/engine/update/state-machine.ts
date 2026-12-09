@@ -6,18 +6,38 @@
 
 import { calculateScore } from './score-rules';
 import { clampGuess, sanitizeNickname } from '../input/sanitize';
+import {
+	areaToPercent,
+	areaToPercentInt,
+	clampSignedArea,
+	ladoFromSignedArea,
+	percentToSignedArea,
+	sanitizeScaleDesenho
+} from '../render/rock-area';
 import type {
 	GameAction,
 	GamePhase,
 	GameState,
 	Player,
+	RockSide,
 	RoundHistoryEntry,
 	RoundState,
+	ScaleMode,
 	ScoreResult,
 	ScoreTier,
 	SpectrumCard,
 	TeamId
 } from '../types';
+
+function normalizeRockSide(raw: unknown): RockSide | null {
+	if (raw === 'left' || raw === 'right' || raw === 'none') return raw;
+	return null;
+}
+
+function normalizeScaleMode(raw: unknown): ScaleMode | null {
+	if (raw === 'draw' || raw === 'rock') return raw;
+	return null;
+}
 
 function normalizeTier(rawTier?: string | null): ScoreTier {
 	if (rawTier === 'NA_MOSCA' || rawTier === 'MUITO_PERTO' || rawTier === 'PERTO') {
@@ -54,8 +74,13 @@ export function createInitialGameState(salaCodigo: string): GameState {
 			palpiteiroId: null,
 			carta: null,
 			metaOculta: null,
+			metaAreaPx2: null,
 			dica: null,
 			palpite: 50,
+			palpiteAreaPx2: null,
+			palpiteLado: null,
+			palpiteModo: null,
+			palpiteDesenho: null,
 			resultado: null,
 			revelada: false
 		},
@@ -249,6 +274,42 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 			};
 		}
 
+		case 'UPDATE_SCALE_PREVIEW': {
+			if (state.fase !== 'RODADA_PALPITE') {
+				return state;
+			}
+			const { posicao, areaPx2, modo, desenho } = action.payload;
+			const hasArea = typeof areaPx2 === 'number' && Number.isFinite(areaPx2);
+			const pos = Number.isFinite(posicao) ? Math.max(0, Math.min(100, posicao)) : 50;
+			const signedArea = hasArea ? clampSignedArea(areaPx2) : percentToSignedArea(pos);
+			const sliderPosicao = hasArea ? areaToPercent(signedArea) : pos;
+			const palpite = hasArea ? areaToPercentInt(signedArea) : clampGuess(pos);
+			const palpiteLado = ladoFromSignedArea(signedArea);
+			const palpiteModo = normalizeScaleMode(modo) ?? 'rock';
+			let palpiteDesenho: string | null = null;
+			if (palpiteModo === 'draw') {
+				if (desenho !== undefined) {
+					const cleanDesenho = sanitizeScaleDesenho(desenho);
+					palpiteDesenho = cleanDesenho.length > 0 ? cleanDesenho : null;
+				} else {
+					palpiteDesenho = state.rodadaAtual.palpiteDesenho ?? null;
+				}
+			}
+
+			return {
+				...state,
+				rodadaAtual: {
+					...state.rodadaAtual,
+					palpite,
+					sliderPosicao,
+					palpiteAreaPx2: signedArea,
+					palpiteLado,
+					palpiteModo,
+					palpiteDesenho
+				}
+			};
+		}
+
 		case 'SUBMIT_GUESS_INTENT': {
 			const clamped = clampGuess(action.payload.palpite);
 			return {
@@ -401,6 +462,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 					? null
 					: state.rodadaAtual.metaOculta;
 
+			const rawMetaArea = rodadaObj
+				? (rodadaObj.metaAreaPx2 ?? (rodadaObj as any).meta_area_px2 ?? null)
+				: mudouRodada
+					? null
+					: (state.rodadaAtual.metaAreaPx2 ?? null);
+			const metaAreaPx2 =
+				metaOculta != null && typeof rawMetaArea === 'number' && Number.isFinite(rawMetaArea)
+					? rawMetaArea
+					: null;
+
 			const dica = rodadaObj
 				? (rodadaObj.dica ?? null)
 				: mudouRodada
@@ -425,17 +496,57 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 					? null
 					: state.rodadaAtual.prazoEspectro;
 
+			const sliderPosicao = rodadaObj
+				? typeof rodadaObj.sliderPosicao === 'number' && Number.isFinite(rodadaObj.sliderPosicao)
+					? rodadaObj.sliderPosicao
+					: undefined
+				: mudouRodada
+					? undefined
+					: state.rodadaAtual.sliderPosicao;
+
+			const rawPalpiteArea = rodadaObj
+				? (rodadaObj.palpiteAreaPx2 ?? (rodadaObj as any).palpite_area_px2 ?? null)
+				: mudouRodada
+					? null
+					: (state.rodadaAtual.palpiteAreaPx2 ?? null);
+			const palpiteAreaPx2 =
+				typeof rawPalpiteArea === 'number' && Number.isFinite(rawPalpiteArea)
+					? rawPalpiteArea
+					: null;
+
 			const palpite = rodadaObj
-				? (rodadaObj.palpite ?? (mudouRodada ? 50 : state.rodadaAtual.palpite))
+				? rodadaObj.palpite != null
+					? clampGuess(rodadaObj.palpite)
+					: palpiteAreaPx2 !== null
+						? areaToPercentInt(palpiteAreaPx2)
+						: sliderPosicao !== undefined
+							? clampGuess(sliderPosicao)
+							: mudouRodada
+								? 50
+								: state.rodadaAtual.palpite
 				: mudouRodada
 					? 50
 					: state.rodadaAtual.palpite;
 
-			const sliderPosicao = rodadaObj
-				? (rodadaObj.sliderPosicao ?? undefined)
+			const palpiteLado = rodadaObj
+				? normalizeRockSide(rodadaObj.palpiteLado ?? (rodadaObj as any).palpite_lado)
 				: mudouRodada
-					? undefined
-					: state.rodadaAtual.sliderPosicao;
+					? null
+					: (state.rodadaAtual.palpiteLado ?? null);
+
+			const palpiteModo = rodadaObj
+				? normalizeScaleMode(rodadaObj.palpiteModo ?? (rodadaObj as any).palpite_modo)
+				: mudouRodada
+					? null
+					: (state.rodadaAtual.palpiteModo ?? null);
+
+			const rawDesenho = rodadaObj
+				? (rodadaObj.palpiteDesenho ?? (rodadaObj as any).palpite_desenho ?? null)
+				: mudouRodada
+					? null
+					: (state.rodadaAtual.palpiteDesenho ?? null);
+			const cleanDesenho = palpiteModo === 'rock' ? '' : sanitizeScaleDesenho(rawDesenho);
+			const palpiteDesenho = cleanDesenho.length > 0 ? cleanDesenho : null;
 
 			const transicaoEm = rodadaObj
 				? (rodadaObj.transicaoEm ?? null)
@@ -494,8 +605,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 				prazoEspectro,
 				carta: cartaAtual,
 				metaOculta,
+				metaAreaPx2,
 				dica,
 				palpite,
+				palpiteAreaPx2,
+				palpiteLado,
+				palpiteModo,
+				palpiteDesenho,
 				sliderPosicao,
 				transicaoEm,
 				resultado,
@@ -551,8 +667,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 					palpiteiroId: null,
 					carta: null,
 					metaOculta: null,
+					metaAreaPx2: null,
 					dica: null,
 					palpite: 50,
+					palpiteAreaPx2: null,
+					palpiteLado: null,
+					palpiteModo: null,
+					palpiteDesenho: null,
 					resultado: null,
 					revelada: false
 				},

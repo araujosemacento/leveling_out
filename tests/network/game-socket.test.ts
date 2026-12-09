@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
-import { GameSocket } from '../../src/lib/network/game-socket';
+import { GameSocket, type ScaleStreamData } from '../../src/lib/network/game-socket';
 
 describe('GameSocket', () => {
 	let socket: GameSocket;
@@ -106,5 +106,214 @@ describe('GameSocket', () => {
 			});
 		}
 		expect(syncData).toEqual({ fase: 'INICIATIVA', rodada: 1 });
+	});
+
+	it('deve repassar scaleData em onSliderStream mantendo compatibilidade com 1 argumento', () => {
+		let posOnly = 0;
+		let receivedScale: ScaleStreamData | undefined;
+
+		socket = new GameSocket(
+			{
+				onSliderStream: (pos, scale) => {
+					posOnly = pos;
+					receivedScale = scale;
+				}
+			},
+			{ backendUrl: 'http://localhost:8090' }
+		);
+
+		socket.conectar('sala-teste', 'p_123');
+		if (mockWs.onopen) mockWs.onopen();
+
+		if (mockWs.onmessage) {
+			mockWs.onmessage({
+				data: JSON.stringify({
+					tipo: 'SLIDER_STREAM',
+					payload: {
+						posicao: 62.5,
+						areaPx2: 718.345,
+						lado: 'right',
+						modo: 'draw',
+						desenho: 'data:image/png;base64,AAA'
+					}
+				})
+			});
+		}
+
+		expect(posOnly).toBe(62.5);
+		expect(receivedScale).toEqual({
+			areaPx2: 718.345,
+			lado: 'right',
+			modo: 'draw',
+			desenho: 'data:image/png;base64,AAA'
+		});
+	});
+
+	it('deve agrupar moverSlider por frame e deduplicar desenho repetido entre frames', async () => {
+		const originalRaf = (globalThis as any).requestAnimationFrame;
+		const originalCancelRaf = (globalThis as any).cancelAnimationFrame;
+		let rafQueue: Array<() => void> = [];
+		(globalThis as any).requestAnimationFrame = (cb: () => void) => {
+			rafQueue.push(cb);
+			return rafQueue.length;
+		};
+		(globalThis as any).cancelAnimationFrame = () => {
+			rafQueue = [];
+		};
+
+		try {
+			socket = new GameSocket({}, { backendUrl: 'http://localhost:8090' });
+			socket.conectar('sala-teste', 'p_123');
+			if (mockWs.onopen) mockWs.onopen();
+
+			// Múltiplas chamadas no mesmo frame: preserva desenho na última posição
+			socket.moverSlider(55, {
+				areaPx2: 200,
+				lado: 'right',
+				modo: 'draw',
+				desenho: 'data:image/png;base64,DES1'
+			});
+			socket.moverSlider(62.5, {
+				areaPx2: 718.345,
+				lado: 'right',
+				modo: 'draw'
+			});
+
+			expect(mockWs.send).toHaveBeenCalledTimes(0);
+			expect(rafQueue).toHaveLength(1);
+			rafQueue.shift()?.();
+
+			expect(mockWs.send).toHaveBeenCalledTimes(1);
+			expect(JSON.parse(mockWs.send.mock.calls[0][0])).toEqual({
+				tipo: 'SLIDER_MOVER',
+				payload: {
+					posicao: 62.5,
+					areaPx2: 718.345,
+					lado: 'right',
+					modo: 'draw',
+					desenho: 'data:image/png;base64,DES1'
+				}
+			});
+
+			// Segundo frame com o mesmo desenho: omite desenho para poupar banda
+			socket.moverSlider(65, {
+				areaPx2: 862.014,
+				lado: 'right',
+				modo: 'draw',
+				desenho: 'data:image/png;base64,DES1'
+			});
+			rafQueue.shift()?.();
+
+			expect(mockWs.send).toHaveBeenCalledTimes(2);
+			expect(JSON.parse(mockWs.send.mock.calls[1][0])).toEqual({
+				tipo: 'SLIDER_MOVER',
+				payload: {
+					posicao: 65,
+					areaPx2: 862.014,
+					lado: 'right',
+					modo: 'draw'
+				}
+			});
+
+			// Novo desenho volta a ser enviado
+			socket.moverSlider(40, {
+				areaPx2: -574.676,
+				lado: 'left',
+				modo: 'draw',
+				desenho: 'data:image/png;base64,DES2'
+			});
+			rafQueue.shift()?.();
+
+			expect(mockWs.send).toHaveBeenCalledTimes(3);
+			expect(JSON.parse(mockWs.send.mock.calls[2][0]).payload.desenho).toBe(
+				'data:image/png;base64,DES2'
+			);
+		} finally {
+			(globalThis as any).requestAnimationFrame = originalRaf;
+			(globalThis as any).cancelAnimationFrame = originalCancelRaf;
+		}
+	});
+
+	it('deve fazer flush de pendingSliderPayload ao chamar confirmarPalpite e preservar scaleData no mesmo frame', () => {
+		const originalRaf = (globalThis as any).requestAnimationFrame;
+		const originalCancelRaf = (globalThis as any).cancelAnimationFrame;
+		let rafQueue: Array<() => void> = [];
+		let cancelCount = 0;
+		(globalThis as any).requestAnimationFrame = (cb: () => void) => {
+			rafQueue.push(cb);
+			return rafQueue.length;
+		};
+		(globalThis as any).cancelAnimationFrame = () => {
+			cancelCount += 1;
+			rafQueue = [];
+		};
+
+		try {
+			socket = new GameSocket({}, { backendUrl: 'http://localhost:8090' });
+			socket.conectar('sala-teste', 'p_123');
+			if (mockWs.onopen) mockWs.onopen();
+
+			socket.moverSlider(62.5, {
+				areaPx2: 718.345,
+				lado: 'right',
+				modo: 'draw',
+				desenho: 'data:image/png;base64,DES1'
+			});
+			// Chamada subsequente no mesmo frame sem scaleData preserva campos enfileirados
+			socket.moverSlider(64);
+
+			expect(mockWs.send).toHaveBeenCalledTimes(0);
+			socket.confirmarPalpite();
+
+			expect(cancelCount).toBe(1);
+			expect(rafQueue).toHaveLength(0);
+			expect(mockWs.send).toHaveBeenCalledTimes(2);
+			expect(JSON.parse(mockWs.send.mock.calls[0][0])).toEqual({
+				tipo: 'SLIDER_MOVER',
+				payload: {
+					posicao: 64,
+					areaPx2: 718.345,
+					lado: 'right',
+					modo: 'draw',
+					desenho: 'data:image/png;base64,DES1'
+				}
+			});
+			expect(JSON.parse(mockWs.send.mock.calls[1][0])).toEqual({
+				tipo: 'CONFIRMAR_PALPITE',
+				payload: {}
+			});
+		} finally {
+			(globalThis as any).requestAnimationFrame = originalRaf;
+			(globalThis as any).cancelAnimationFrame = originalCancelRaf;
+		}
+	});
+
+	it('deve rejeitar desenho inválido e areaPx2 não finito em SLIDER_STREAM', () => {
+		let receivedScale: ScaleStreamData | undefined = { modo: 'rock' };
+		socket = new GameSocket(
+			{
+				onSliderStream: (_pos, scale) => {
+					receivedScale = scale;
+				}
+			},
+			{ backendUrl: 'http://localhost:8090' }
+		);
+
+		socket.conectar('sala-teste', 'p_123');
+		if (mockWs.onopen) mockWs.onopen();
+
+		if (mockWs.onmessage) {
+			mockWs.onmessage({
+				data: JSON.stringify({
+					tipo: 'SLIDER_STREAM',
+					payload: {
+						posicao: 50,
+						areaPx2: null,
+						desenho: '<script>alert(1)</script>'
+					}
+				})
+			});
+		}
+		expect(receivedScale).toBeUndefined();
 	});
 });

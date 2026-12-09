@@ -1,5 +1,14 @@
 import { getBackendUrl, getProxySecret } from '$lib/config/backend';
 import { getOrCreateDeviceId } from '$lib/config/device';
+import { sanitizeScaleDesenho } from '$lib/engine/render/rock-area';
+import type { RockSide, ScaleMode } from '$lib/engine/types';
+
+export interface ScaleStreamData {
+	areaPx2?: number;
+	lado?: RockSide;
+	modo?: ScaleMode;
+	desenho?: string;
+}
 
 export interface WelcomePayload {
 	playerId: string;
@@ -14,7 +23,7 @@ export type SocketStatus = 'DESCONECTADO' | 'CONECTANDO' | 'CONECTADO';
 export interface GameSocketCallbacks {
 	onWelcome?: (welcome: WelcomePayload) => void;
 	onSync?: (snapshot: any) => void;
-	onSliderStream?: (posicao: number) => void;
+	onSliderStream?: (posicao: number, scale?: ScaleStreamData) => void;
 	onNotification?: (msg: string, tipo: string) => void;
 	onKicked?: (motivo: string) => void;
 	onBanned?: (motivo: string) => void;
@@ -43,7 +52,8 @@ export class GameSocket {
 	private tentativasReconexao = 0;
 	private desconexaoIntencional = false;
 	private pendingSliderRaf: number | null = null;
-	private lastSliderPos: number | null = null;
+	private pendingSliderPayload: ({ posicao: number } & ScaleStreamData) | null = null;
+	private lastSentDesenho: string | null = null;
 
 	constructor(callbacks: GameSocketCallbacks = {}, options: GameSocketOptions = {}) {
 		this.callbacks = callbacks;
@@ -58,6 +68,8 @@ export class GameSocket {
 		this.token = token;
 		this.nome = nome;
 		this.desconexaoIntencional = false;
+		this.cancelPendingSliderRaf();
+		this.lastSentDesenho = null;
 
 		this.estabelecerConexao();
 	}
@@ -156,6 +168,10 @@ export class GameSocket {
 				break;
 
 			case 'SYNC':
+				if (msg.payload?.fase !== 'RODADA_PALPITE') {
+					this.cancelPendingSliderRaf();
+					this.lastSentDesenho = null;
+				}
 				if (this.callbacks.onSync) {
 					this.callbacks.onSync(msg.payload);
 				}
@@ -163,7 +179,8 @@ export class GameSocket {
 
 			case 'SLIDER_STREAM':
 				if (this.callbacks.onSliderStream && typeof msg.payload?.posicao === 'number') {
-					this.callbacks.onSliderStream(msg.payload.posicao);
+					const scale = this.extractScaleStreamData(msg.payload);
+					this.callbacks.onSliderStream(msg.payload.posicao, scale);
 				}
 				break;
 
@@ -218,8 +235,58 @@ export class GameSocket {
 		}, delay);
 	}
 
+	private cancelPendingSliderTimer() {
+		if (this.pendingSliderRaf !== null) {
+			if (typeof cancelAnimationFrame === 'function') {
+				cancelAnimationFrame(this.pendingSliderRaf);
+			} else {
+				clearTimeout(this.pendingSliderRaf);
+			}
+			this.pendingSliderRaf = null;
+		}
+	}
+
+	private cancelPendingSliderRaf() {
+		this.cancelPendingSliderTimer();
+		this.pendingSliderPayload = null;
+	}
+
+	private extractScaleStreamData(payload: Record<string, any>): ScaleStreamData | undefined {
+		const areaPx2 =
+			typeof payload.areaPx2 === 'number' && Number.isFinite(payload.areaPx2)
+				? payload.areaPx2
+				: undefined;
+		const lado =
+			payload.lado === 'left' || payload.lado === 'right' || payload.lado === 'none'
+				? payload.lado
+				: undefined;
+		const modo = payload.modo === 'draw' || payload.modo === 'rock' ? payload.modo : undefined;
+		let desenho: string | undefined;
+		if (payload.desenho === '') {
+			desenho = '';
+		} else if (typeof payload.desenho === 'string') {
+			const cleanDesenho = sanitizeScaleDesenho(payload.desenho);
+			if (cleanDesenho) {
+				desenho = cleanDesenho;
+			}
+		}
+
+		if (
+			areaPx2 === undefined &&
+			lado === undefined &&
+			modo === undefined &&
+			desenho === undefined
+		) {
+			return undefined;
+		}
+
+		return { areaPx2, lado, modo, desenho };
+	}
+
 	public desconectar() {
 		this.desconexaoIntencional = true;
+		this.cancelPendingSliderRaf();
+		this.lastSentDesenho = null;
 		if (this.reconectarTimer) clearTimeout(this.reconectarTimer);
 		if (this.ws) {
 			try {
@@ -288,22 +355,82 @@ export class GameSocket {
 		return this.enviar('SUBMETER_DICA', { dica });
 	}
 
+	private flushPendingSlider() {
+		this.cancelPendingSliderTimer();
+		const pending = this.pendingSliderPayload;
+		this.pendingSliderPayload = null;
+		if (!pending) return;
+
+		const wirePayload: Record<string, any> = { posicao: pending.posicao };
+		if (pending.areaPx2 !== undefined) wirePayload.areaPx2 = pending.areaPx2;
+		if (pending.lado !== undefined) wirePayload.lado = pending.lado;
+		if (pending.modo !== undefined) wirePayload.modo = pending.modo;
+
+		if (pending.modo === 'rock') {
+			this.lastSentDesenho = null;
+		} else if (pending.desenho !== undefined) {
+			const isDuplicateDraw = pending.desenho !== '' && pending.desenho === this.lastSentDesenho;
+			if (!isDuplicateDraw) {
+				wirePayload.desenho = pending.desenho;
+			}
+		}
+
+		const sent = this.enviar('SLIDER_MOVER', wirePayload);
+		if (sent && wirePayload.desenho !== undefined) {
+			this.lastSentDesenho = wirePayload.desenho === '' ? null : wirePayload.desenho;
+		}
+	}
+
 	/**
-	 * Transmissão contínua do arrasto do slider analógico throttled por requestAnimationFrame
+	 * Transmissão contínua do arrasto da balança/slider throttled por requestAnimationFrame
+	 * e deduplicação do snapshot de desenho.
 	 */
-	public moverSlider(posicao: number) {
-		this.lastSliderPos = posicao;
+	public moverSlider(posicao: number, scaleData?: ScaleStreamData) {
+		const prev = this.pendingSliderPayload;
+		const cleanPos = Number.isFinite(posicao)
+			? Math.max(0, Math.min(100, posicao))
+			: (prev?.posicao ?? 50);
+		const nextPayload: { posicao: number } & ScaleStreamData = {
+			...(prev ?? {}),
+			posicao: cleanPos
+		};
+		if (scaleData) {
+			if (typeof scaleData.areaPx2 === 'number' && Number.isFinite(scaleData.areaPx2)) {
+				nextPayload.areaPx2 = scaleData.areaPx2;
+			}
+			if (scaleData.lado === 'left' || scaleData.lado === 'right' || scaleData.lado === 'none') {
+				nextPayload.lado = scaleData.lado;
+			}
+			if (scaleData.modo === 'draw' || scaleData.modo === 'rock') {
+				nextPayload.modo = scaleData.modo;
+			}
+			if (nextPayload.modo === 'rock') {
+				delete nextPayload.desenho;
+			} else if (typeof scaleData.desenho === 'string') {
+				if (scaleData.desenho === '') {
+					nextPayload.desenho = '';
+				} else {
+					const cleanDesenho = sanitizeScaleDesenho(scaleData.desenho);
+					if (cleanDesenho) {
+						nextPayload.desenho = cleanDesenho;
+					}
+				}
+			}
+		}
+		this.pendingSliderPayload = nextPayload;
 		if (this.pendingSliderRaf !== null) return;
 
-		this.pendingSliderRaf = requestAnimationFrame(() => {
-			this.pendingSliderRaf = null;
-			if (this.lastSliderPos !== null) {
-				this.enviar('SLIDER_MOVER', { posicao: this.lastSliderPos });
-			}
-		});
+		const flush = () => this.flushPendingSlider();
+
+		if (typeof requestAnimationFrame === 'function') {
+			this.pendingSliderRaf = requestAnimationFrame(flush);
+		} else {
+			this.pendingSliderRaf = setTimeout(flush, 0) as unknown as number;
+		}
 	}
 
 	public confirmarPalpite() {
+		this.flushPendingSlider();
 		return this.enviar('CONFIRMAR_PALPITE', {});
 	}
 

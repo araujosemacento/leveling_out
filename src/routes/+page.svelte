@@ -2,6 +2,9 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import ChalkButton from '$lib/components/ChalkButton.svelte';
+	import ChalkInput from '$lib/components/ChalkInput.svelte';
+	import ChalkboardModal from '$lib/components/ChalkboardModal.svelte';
 	import { sanitizeRoomCode } from '$lib/engine/input/sanitize';
 
 	let rawRoomCode = $state('');
@@ -38,53 +41,38 @@
 <div
 	class="mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-center justify-center px-6 py-10"
 >
-	<h1 class="text-center font-title text-5xl leading-none text-chalk sm:text-7xl">
-		Leveling <span class="block pl-16 text-3xl sm:pl-24 sm:text-5xl">out</span>
+	<h1 class="chalk-regular text-center font-title text-5xl leading-none text-chalk sm:text-7xl">
+		Leveling
+		<span class="-mt-0.5 block pl-16 text-3xl sm:mt-0 sm:pl-26 sm:text-5xl">out</span>
 	</h1>
 
-	<form onsubmit={handleRoomSubmit} class="mt-12 flex w-full max-w-md flex-col items-center gap-8">
-		<div class="w-full">
-			<label for="room-code-input" class="sr-only">Código da Sala</label>
-			<input
-				id="room-code-input"
-				type="text"
-				bind:value={rawRoomCode}
-				placeholder="Sala"
-				maxlength="16"
-				autocomplete="off"
-				spellcheck="false"
-				class="min-h-12 w-full border-b-2 border-chalk-line bg-transparent px-3 py-2 text-center font-body text-2xl tracking-wide text-chalk placeholder:text-chalk-faint focus:border-chalk focus:outline-none sm:text-3xl"
-			/>
-		</div>
+	<form onsubmit={handleRoomSubmit} class="mt-12 flex w-full max-w-md flex-col items-center gap-9">
+		<ChalkInput
+			id="room-code-input"
+			label="Código da Sala"
+			placeholder="Sala"
+			tipText="Insira o código da sala que deseja ingressar"
+			tipLabel="Dica sobre o código da sala"
+			bind:value={rawRoomCode}
+			maxlength={16}
+		/>
 
-		<button
-			type="submit"
-			class="min-h-11 min-w-11 cursor-pointer border-b-2 border-transparent px-6 py-2 font-sub text-3xl text-chalk/85 transition-colors hover:border-chalk hover:text-chalk focus:outline-none sm:text-4xl"
-		>
-			Jogar
-		</button>
+		<ChalkButton type="submit">Jogar</ChalkButton>
 	</form>
 </div>
 
-{#if alertaModal}
+<ChalkboardModal
+	isOpen={Boolean(alertaModal)}
+	labelledBy="modal-aviso-titulo"
+	onClose={() => (alertaModal = '')}
+>
+	<h2 id="modal-aviso-titulo" class="chalk-regular font-title text-3xl text-chalk">
+		Aviso da Sala
+	</h2>
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-board-overlay p-4 backdrop-blur-sm"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="modal-aviso-titulo"
-	>
-		<div
-			class="flex w-full max-w-md flex-col items-center gap-6 border-2 border-chalk-line bg-board p-6 text-center sm:p-8"
-		>
-			<h2 id="modal-aviso-titulo" class="font-title text-3xl text-chalk">Aviso da Sala</h2>
-			<p class="font-body text-base text-chalk-muted">{alertaModal}</p>
-			<button
-				type="button"
-				onclick={() => (alertaModal = '')}
-				class="min-h-11 min-w-11 cursor-pointer border-b-2 border-chalk-line px-6 py-2 font-sub text-2xl text-chalk hover:opacity-80 focus:outline-none"
-			>
-				Entendido
-			</button>
-		</div>
-	</div>
-{/if}
+		class="chalk-regular -my-1 box-content h-0.5 w-44 max-w-full bg-chalk-line bg-clip-content py-1"
+		aria-hidden="true"
+	></div>
+	<p class="font-body text-base text-chalk-muted">{alertaModal}</p>
+	<ChalkButton type="button" size="md" onclick={() => (alertaModal = '')}>Entendido</ChalkButton>
+</ChalkboardModal>

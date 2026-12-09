@@ -43,9 +43,10 @@ Este documento registra o histórico consolidado de entregas e os objetivos em a
 
 ---
 
-## Fase 4: Redesign Mobile-First em Quadro Negro e Giz (Em Andamento)
+## Fase 4: Redesign Mobile-First em Quadro Negro e Giz (Concluída)
 
 - [x] Remoção do sistema visual legado (`src/lib/glass/`, Soft UI, Light/Dark e arenas antigas) preservando 100% do motor, rede e servidor Go (`ADR-001`, `ADR-002`).
-- [x] Estabelecimento de `CONSTRAINTS.md` mobile-first, tokens de quadro negro (`Playpen Sans`, `Yusei Magic`, `Sniglet`) e prompt de handoff em `docs/handoffs/chalk-ui-iteration.md`.
-- [ ] Implementação visual fiel aos mockups do Figma para `Início`, `Modal Usuário`, `Modal Sala Cheia` e `Lobby`.
-- [ ] Prototipagem no Figma e implementação incremental das telas de partida (`PPT`, `Espectro`, `Dica`, `Palpite`, `Revelação` e `Vitória`).
+- [x] Estabelecimento de `CONSTRAINTS.md` mobile-first (orçamento de bundle `<= 95 KB` gzip via `Bun.gzipSync`), tokens de quadro negro (`Playpen Sans`, `Yusei Magic`, `Sniglet`, `Fira Code`) e cursor de giz em `static/chalk.png`.
+- [x] Implementação visual fiel aos mockups do Figma para `Início`, `Modal Usuário`, `Modal Sala Cheia` e `Lobby`.
+- [x] Implementação completa das telas de partida em quadro negro e giz: `PptArena` (mãos anatômicas + animação rítmica de batida), `SpectrumPickerArena`, `RoundClueArena`, `RoundGuessArena` (balança `ChalkScale` com pedra `fluent-emoji-flat:rock` proporcional à área, desenho em giz com gravidade vertical no desktop e arrasto vertical no mobile), `RoundRevealArena` e `VictoryArena` (placar final, W.O., métricas, histórico colapsável e revanche).
+- [x] Estabilidade de layout zero-CLS, encaixe Full HD sem scroll vertical, filtros SVG `#chalk-regular` / `#chalk-thin` e partículas CSS de poeira de giz.

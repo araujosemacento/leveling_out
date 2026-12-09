@@ -10,12 +10,12 @@ Este documento detalha as regras de design, a dinâmica social, os pilares mecâ
 
 ### O Desafio Central
 
-- **Codificar:** O integrante sorteado da equipe ativa (Codificador) recebe uma meta percentual secreta exibida dentro de um tubo de ensaio (ex.: 70%) e deve traduzir esse valor quantitativo em uma pista associativa qualitativa a partir de uma carta de espectro bipolar (ex.: polo "Anônimo" e polo "Famoso" $\rightarrow$ dica: _"Keanu Reeves"_).
-- **Decodificar:** O parceiro de equipe (Palpiteiro) lê a dica na tela e tenta sintonizar com o raciocínio do colega, posicionando um marcador analógico (_slider_) no ponto exato em que estima estar o nível do líquido.
+- **Codificar:** O integrante sorteado da equipe ativa (Codificador) recebe uma meta percentual secreta representada como peso visual em uma balança de dois pratos (`ChalkScale`) através de uma pedra vetorial (`fluent-emoji-flat:rock`) cuja área é proporcional ao valor sorteado (ex.: 70% inclina o prato direito) e deve traduzir esse valor quantitativo em uma pista associativa qualitativa a partir de uma carta de espectro bipolar (ex.: polo "Anônimo" e polo "Famoso" $\rightarrow$ dica: _"Keanu Reeves"_).
+- **Decodificar:** O parceiro de equipe (Palpiteiro) lê a dica na tela e calibra o peso equivalente na balança: no desktop, desenhando livremente em giz sobre o prato escolhido (com preenchimento automático e queda por gravidade vertical ao soltar) ou, no mobile/toque, tocando no prato e arrastando verticalmente para dimensionar a pedra; também há controle completo via teclado (`role="slider"`).
 
 ### Os 3 Pilares da Gameplay
 
-1. **Nível Oculto:** O preenchimento estocástico de um tubo de ensaio com volume percentual visível unicamente para o Codificador da rodada, blindado no backend por sigilo absoluto de rede.
+1. **Peso Oculto na Balança:** O sorteio estocástico de uma meta percentual (5% a 95%) traduzida em área assinada (`signedAreaPx2`) visível unicamente para o Codificador da rodada, blindada no backend por sigilo absoluto de rede.
 2. **Gerar Pistas:** Sistema associativo de comunicação livre onde a pontuação depende exclusivamente do alinhamento cultural e empático entre os jogadores da equipe.
 3. **Acerto Aproximado:** Algoritmo que calcula a distância absoluta entre o palpite e a meta real, recompensando a precisão com pontuações graduadas por tolerância de erro.
 
@@ -36,9 +36,9 @@ O primeiro jogador a ingressar na sala é designado autoritativamente pelo servi
 O ciclo de cada rodada é composto por quatro momentos sequenciais estritos:
 
 1. **Escolha de Espectro e Votação Cooperativa (30s):** O servidor Go sorteia duas cartas do baralho canônico de 150 espectros. A escolha é transmitida publicamente para todos os 4 participantes da sala. O Líder da equipe ativa possui a autoridade soberana de confirmação, contando com uma janela autoritativa de **30 segundos** antes do sorteio automático por timeout. Durante essa janela, o parceiro da equipe pode votar na carta de sua preferência clicando sobre ela, acionando o indicador de mão levantada (posicionado lateralmente em modo paisagem ou acima/abaixo em modo retrato).
-2. **Definição de Nível e Dica:** Escolhido o espectro, o servidor Go gera secretamente a meta oculta (5% a 95%). O Codificador da vez visualiza o tubo cheio em sua tela e digita uma pista associativa (máximo de 60 caracteres).
-3. **Palpite Analógico:** O Palpiteiro recebe a dica e arrasta o marcador analógico até onde estima estar o menisco do líquido.
-4. **Revelação Dramática e Pontuação:** O tubo e a linha do palpite são revelados simultaneamente para todos os jogadores, e o algoritmo de proximidade computa a pontuação obtida (+4, +3, +2 ou 0 pontos).
+2. **Definição de Peso e Dica:** Escolhido o espectro, o servidor Go gera secretamente a meta oculta (5% a 95%). O Codificador da vez visualiza a pedra (`fluent-emoji-flat:rock`) sobre o prato correspondente da balança e digita uma pista associativa (máximo de 60 caracteres).
+3. **Palpite na Balança:** O Palpiteiro recebe a dica e calibra a balança desenhando em giz no prato (desktop, com queda vertical por gravidade) ou arrastando verticalmente a pedra no prato (mobile), sincronizado em tempo real para a sala.
+4. **Revelação Dramática e Pontuação:** A pedra da meta e o desenho/pedra do palpite são revelados simultaneamente na balança e na barra visual de espectro (`SpectrumVisualBar`) com faixas coloridas de pontuação (+4, +3, +2 ou 0 pontos).
 
 ### Regra Canônica de Alternância Compulsória de Cargos e Liderança
 

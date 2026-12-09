@@ -7,13 +7,27 @@
  * meta secreta para o palpiteiro durante a fase de adivinhação).
  */
 
+import {
+	areaPx2ToHeight,
+	areaToPercent,
+	clampSignedArea,
+	computeScoringZones,
+	getRockMetricsFromSpectrum,
+	ladoFromSignedArea,
+	percentToSignedArea,
+	type ScoringZone
+} from './rock-area';
 import type {
+	GamePhase,
 	GameState,
 	LobbyTeamChoice,
 	Player,
 	PlayerRole,
 	PptMove,
+	RockSide,
 	RoundHistoryEntry,
+	RoundState,
+	ScaleMode,
 	ScoreTier,
 	SpectrumCard,
 	TeamId
@@ -552,6 +566,7 @@ export interface SpectrumPickerProjection {
 	liderNome: string;
 	podeConfirmar: boolean;
 	statusMensagem: string;
+	statusDica?: string;
 	maoCartaEsquerdaAtiva: boolean;
 	maoCartaDireitaAtiva: boolean;
 }
@@ -614,10 +629,16 @@ export function getSpectrumPickerProjection(
 
 	// Mensagem contextual sem travessões e sem emojis
 	const statusMensagem = souLider
-		? 'Você é o Líder da rodada: selecione e confirme a carta da sua equipe.'
+		? 'Você é o Líder da rodada'
 		: souParceiroVotante
-			? `${liderNome} está escolhendo a carta: vote na sua opção preferida.`
-			: `${liderNome} (Equipe ${equipeAtivaNome}) está escolhendo a carta da rodada.`;
+			? 'Vote no seu tema preferido'
+			: `${liderNome} (Equipe ${equipeAtivaNome}) está escolhendo o tema da rodada.`;
+
+	const statusDica = souLider
+		? 'Selecione e confirme o tema da sua equipe.'
+		: souParceiroVotante
+			? `${liderNome} tem a decisão final da equipe.`
+			: undefined;
 
 	return {
 		cartas,
@@ -634,6 +655,7 @@ export function getSpectrumPickerProjection(
 		liderNome,
 		podeConfirmar,
 		statusMensagem,
+		statusDica,
 		maoCartaEsquerdaAtiva,
 		maoCartaDireitaAtiva
 	};
@@ -658,6 +680,98 @@ export interface RevealProjection {
 	placarB: number;
 	metaPontuacao: number;
 	transicaoEmIso: string | null;
+	metaAreaPct: number;
+	palpiteAreaPct: number;
+	palpiteLado: RockSide;
+	palpiteDesenho: string | null;
+	metaHeightPx: number;
+	metaLado: RockSide;
+	scoringZones: ScoringZone[];
+}
+
+export interface ScaleRoundProjection {
+	fase: GamePhase;
+	numeroRodada: number;
+	equipeAtiva: TeamId;
+	equipeAtivaNome: string;
+	codificadorNome: string;
+	palpiteiroNome: string;
+	poloEsquerdo: string;
+	poloDireito: string;
+	dica: string | null;
+	placarA: number;
+	placarB: number;
+	metaPontuacao: number;
+	isCodificador: boolean;
+	isPalpiteiro: boolean;
+	podeDigitarDica: boolean;
+	podeManipularBalanca: boolean;
+	metaAreaPct: number | null;
+	metaHeightPx: number | null;
+	metaLado: RockSide;
+	palpiteAreaPct: number;
+	palpiteSignedAreaPx2: number;
+	palpiteLado: RockSide;
+	palpiteModo: ScaleMode;
+	palpiteDesenho: string | null;
+	scoringZones: ScoringZone[];
+}
+
+function resolveMetaAreaMetrics(metaOculta: number, metaAreaPx2?: number | null) {
+	const hasValidMetaArea =
+		metaAreaPx2 != null &&
+		Number.isFinite(metaAreaPx2) &&
+		!(metaAreaPx2 === 0 && metaOculta !== 50);
+	const signedAreaPx2 = hasValidMetaArea
+		? clampSignedArea(metaAreaPx2)
+		: getRockMetricsFromSpectrum(metaOculta).signedAreaPx2;
+	return {
+		signedAreaPx2,
+		areaPct: areaToPercent(signedAreaPx2),
+		heightPx: areaPx2ToHeight(Math.abs(signedAreaPx2)),
+		lado: ladoFromSignedArea(signedAreaPx2)
+	};
+}
+
+function resolvePalpiteAreaMetrics(rodadaAtual: RoundState) {
+	const signedAreaPx2 =
+		rodadaAtual.palpiteAreaPx2 != null && Number.isFinite(rodadaAtual.palpiteAreaPx2)
+			? clampSignedArea(rodadaAtual.palpiteAreaPx2)
+			: percentToSignedArea(rodadaAtual.sliderPosicao ?? rodadaAtual.palpite ?? 50);
+	return {
+		signedAreaPx2,
+		areaPct: areaToPercent(signedAreaPx2),
+		lado: rodadaAtual.palpiteLado ?? ladoFromSignedArea(signedAreaPx2),
+		modo: rodadaAtual.palpiteModo ?? ('rock' as ScaleMode),
+		desenho: rodadaAtual.palpiteDesenho ?? null
+	};
+}
+
+function extractRoundContext(state: GameState) {
+	const { rodadaAtual } = state;
+	const equipeAtiva = rodadaAtual.equipeAtiva || state.equipeAtiva;
+	const equipeAtivaNome = equipeAtiva === 'A' ? 'Pato' : 'Ganso';
+	const todosJogadores = [
+		...state.equipes.A.membros,
+		...state.equipes.B.membros,
+		...(state.jogadoresAleatorios || [])
+	];
+	const codificadorNome =
+		todosJogadores.find((j) => j.id === rodadaAtual.codificadorId)?.nome || 'Codificador';
+	const palpiteiroNome =
+		todosJogadores.find((j) => j.id === rodadaAtual.palpiteiroId)?.nome || 'Palpiteiro';
+	const carta = rodadaAtual.carta;
+	const poloEsquerdo = (carta ? carta.left || carta.esquerda : 'Esquerda') || 'Esquerda';
+	const poloDireito = (carta ? carta.right || carta.direita : 'Direita') || 'Direita';
+
+	return {
+		equipeAtiva,
+		equipeAtivaNome,
+		codificadorNome,
+		palpiteiroNome,
+		poloEsquerdo,
+		poloDireito
+	};
 }
 
 const REVEAL_TIER_LABELS: Record<ScoreTier, string> = {
@@ -688,46 +802,43 @@ export function getRevealProjection(
 	state: GameState,
 	meuJogadorId: string | null = null
 ): RevealProjection {
-	void meuJogadorId;
-	const { rodadaAtual } = state;
-	const equipeAtiva = rodadaAtual.equipeAtiva || state.equipeAtiva;
-	const equipeAtivaNome = equipeAtiva === 'A' ? 'Pato' : 'Ganso';
-
-	const todosJogadores = [
-		...state.equipes.A.membros,
-		...state.equipes.B.membros,
-		...(state.jogadoresAleatorios || [])
-	];
-
-	const codificadorNome =
-		todosJogadores.find((j) => j.id === rodadaAtual.codificadorId)?.nome || 'Codificador';
-	const palpiteiroNome =
-		todosJogadores.find((j) => j.id === rodadaAtual.palpiteiroId)?.nome || 'Palpiteiro';
-
-	const carta = rodadaAtual.carta;
-	const poloEsquerdo = (carta ? carta.left || carta.esquerda : 'Esquerda') || 'Esquerda';
-	const poloDireito = (carta ? carta.right || carta.direita : 'Direita') || 'Direita';
+	const { rodadaAtual, fase } = state;
+	const ctx = extractRoundContext(state);
 	const dica = rodadaAtual.dica ?? '';
 
-	const metaReal = rodadaAtual.metaOculta ?? 50;
-	const palpite = rodadaAtual.palpite ?? 50;
-	const diff = rodadaAtual.resultado?.diff ?? Math.abs(metaReal - palpite);
-	const tier: ScoreTier = rodadaAtual.resultado?.tier ?? tierFromDiff(diff);
+	const isCodificador = Boolean(meuJogadorId && rodadaAtual.codificadorId === meuJogadorId);
+	const isRevealedPhase = rodadaAtual.revelada || fase === 'RODADA_REVELACAO' || fase === 'VITORIA';
+	const canSeeMeta =
+		isRevealedPhase || (isCodificador && (fase === 'RODADA_DICA' || fase === 'RODADA_PALPITE'));
 
-	const rawPoints = rodadaAtual.resultado?.points;
-	const pontosGanhos: 0 | 2 | 3 | 4 =
-		rawPoints === 4 || rawPoints === 3 || rawPoints === 2 || rawPoints === 0
+	const metaReal = canSeeMeta ? (rodadaAtual.metaOculta ?? 50) : 50;
+	const palpite = rodadaAtual.palpite ?? 50;
+	const diff = isRevealedPhase ? (rodadaAtual.resultado?.diff ?? Math.abs(metaReal - palpite)) : 0;
+	const tier: ScoreTier = isRevealedPhase
+		? (rodadaAtual.resultado?.tier ?? tierFromDiff(diff))
+		: 'ERRO';
+
+	const rawPoints = isRevealedPhase ? rodadaAtual.resultado?.points : undefined;
+	const pontosGanhos: 0 | 2 | 3 | 4 = isRevealedPhase
+		? rawPoints === 4 || rawPoints === 3 || rawPoints === 2 || rawPoints === 0
 			? rawPoints
-			: pointsFromTier(tier);
+			: pointsFromTier(tier)
+		: 0;
+
+	const metaMetrics = canSeeMeta
+		? resolveMetaAreaMetrics(metaReal, rodadaAtual.metaAreaPx2)
+		: resolveMetaAreaMetrics(50, null);
+	const palpiteMetrics = resolvePalpiteAreaMetrics(rodadaAtual);
+	const scoringZones = isRevealedPhase ? computeScoringZones(metaMetrics.areaPct) : [];
 
 	return {
 		numeroRodada: rodadaAtual.numero,
-		equipeAtiva,
-		equipeAtivaNome,
-		codificadorNome,
-		palpiteiroNome,
-		poloEsquerdo,
-		poloDireito,
+		equipeAtiva: ctx.equipeAtiva,
+		equipeAtivaNome: ctx.equipeAtivaNome,
+		codificadorNome: ctx.codificadorNome,
+		palpiteiroNome: ctx.palpiteiroNome,
+		poloEsquerdo: ctx.poloEsquerdo,
+		poloDireito: ctx.poloDireito,
 		dica,
 		metaReal,
 		palpite,
@@ -738,7 +849,86 @@ export function getRevealProjection(
 		placarA: state.equipes.A.pontos,
 		placarB: state.equipes.B.pontos,
 		metaPontuacao: Math.max(1, state.metaPontuacao),
-		transicaoEmIso: rodadaAtual.transicaoEm ?? null
+		transicaoEmIso: rodadaAtual.transicaoEm ?? null,
+		metaAreaPct: metaMetrics.areaPct,
+		palpiteAreaPct: palpiteMetrics.areaPct,
+		palpiteLado: palpiteMetrics.lado,
+		palpiteDesenho: palpiteMetrics.desenho,
+		metaHeightPx: metaMetrics.heightPx,
+		metaLado: metaMetrics.lado,
+		scoringZones
+	};
+}
+
+/**
+ * Projeta o estado da rodada na mecânica da Balança com blindagem Zero Trust de metaOculta.
+ */
+export function getScaleRoundProjection(
+	state: GameState,
+	meuJogadorId: string | null
+): ScaleRoundProjection {
+	const { rodadaAtual, fase } = state;
+	const ctx = extractRoundContext(state);
+	const isCodificador = Boolean(meuJogadorId && rodadaAtual.codificadorId === meuJogadorId);
+	const isPalpiteiro = Boolean(meuJogadorId && rodadaAtual.palpiteiroId === meuJogadorId);
+
+	const inA = Boolean(meuJogadorId && state.equipes.A.membros.some((m) => m.id === meuJogadorId));
+	const inB = Boolean(meuJogadorId && state.equipes.B.membros.some((m) => m.id === meuJogadorId));
+	const minhaEquipe: TeamId | null = inA ? 'A' : inB ? 'B' : null;
+	const equipeCompativel = minhaEquipe !== null && minhaEquipe === ctx.equipeAtiva;
+
+	const podeDigitarDica = fase === 'RODADA_DICA' && isCodificador && equipeCompativel;
+	const podeManipularBalanca = fase === 'RODADA_PALPITE' && isPalpiteiro && equipeCompativel;
+
+	const isRevealedPhase = rodadaAtual.revelada || fase === 'RODADA_REVELACAO' || fase === 'VITORIA';
+	const canSeeMeta =
+		isRevealedPhase || (isCodificador && (fase === 'RODADA_DICA' || fase === 'RODADA_PALPITE'));
+
+	const hasMetaValue = rodadaAtual.metaOculta != null || rodadaAtual.metaAreaPx2 != null;
+	let metaAreaPct: number | null = null;
+	let metaHeightPx: number | null = null;
+	let metaLado: RockSide = 'none';
+
+	if (canSeeMeta && hasMetaValue) {
+		const metaMetrics = resolveMetaAreaMetrics(
+			rodadaAtual.metaOculta ?? 50,
+			rodadaAtual.metaAreaPx2
+		);
+		metaAreaPct = metaMetrics.areaPct;
+		metaHeightPx = metaMetrics.heightPx;
+		metaLado = metaMetrics.lado;
+	}
+
+	const palpiteMetrics = resolvePalpiteAreaMetrics(rodadaAtual);
+	const scoringZones =
+		isRevealedPhase && metaAreaPct !== null ? computeScoringZones(metaAreaPct) : [];
+
+	return {
+		fase,
+		numeroRodada: rodadaAtual.numero,
+		equipeAtiva: ctx.equipeAtiva,
+		equipeAtivaNome: ctx.equipeAtivaNome,
+		codificadorNome: ctx.codificadorNome,
+		palpiteiroNome: ctx.palpiteiroNome,
+		poloEsquerdo: ctx.poloEsquerdo,
+		poloDireito: ctx.poloDireito,
+		dica: rodadaAtual.dica,
+		placarA: state.equipes.A.pontos,
+		placarB: state.equipes.B.pontos,
+		metaPontuacao: Math.max(1, state.metaPontuacao),
+		isCodificador,
+		isPalpiteiro,
+		podeDigitarDica,
+		podeManipularBalanca,
+		metaAreaPct,
+		metaHeightPx,
+		metaLado,
+		palpiteAreaPct: palpiteMetrics.areaPct,
+		palpiteSignedAreaPx2: palpiteMetrics.signedAreaPx2,
+		palpiteLado: palpiteMetrics.lado,
+		palpiteModo: palpiteMetrics.modo,
+		palpiteDesenho: palpiteMetrics.desenho,
+		scoringZones
 	};
 }
 

@@ -312,4 +312,175 @@ describe('Máquina de Estados Pura (update/state-machine.ts)', () => {
 		expect(state.rodadaAtual.prazoEspectro).toBeNull();
 		expect(state.rodadaAtual.revelada).toBe(false);
 	});
+
+	it('deve processar UPDATE_SCALE_PREVIEW preservando desenho em modo draw e limpando ao voltar para rock', () => {
+		let state = createInitialGameState('SALA1');
+		state.fase = 'RODADA_PALPITE';
+
+		state = gameReducer(state, {
+			type: 'UPDATE_SCALE_PREVIEW',
+			payload: {
+				posicao: 62.5,
+				areaPx2: 718.345,
+				lado: 'right',
+				modo: 'draw',
+				desenho: 'data:image/png;base64,ABC'
+			}
+		});
+		expect(state.rodadaAtual.palpiteAreaPx2).toBeCloseTo(718.345, 6);
+		expect(state.rodadaAtual.sliderPosicao).toBeCloseTo(62.5, 6);
+		expect(state.rodadaAtual.palpite).toBe(63);
+		expect(state.rodadaAtual.palpiteLado).toBe('right');
+		expect(state.rodadaAtual.palpiteModo).toBe('draw');
+		expect(state.rodadaAtual.palpiteDesenho).toBe('data:image/png;base64,ABC');
+
+		// Omitir desenho no modo draw preserva o desenho existente
+		state = gameReducer(state, {
+			type: 'UPDATE_SCALE_PREVIEW',
+			payload: {
+				posicao: 37.5,
+				areaPx2: -718.345,
+				lado: 'left',
+				modo: 'draw'
+			}
+		});
+		expect(state.rodadaAtual.palpite).toBe(37);
+		expect(state.rodadaAtual.palpiteDesenho).toBe('data:image/png;base64,ABC');
+
+		// Alternar para rock limpa o desenho
+		state = gameReducer(state, {
+			type: 'UPDATE_SCALE_PREVIEW',
+			payload: {
+				posicao: 50,
+				areaPx2: 0,
+				lado: 'none',
+				modo: 'rock'
+			}
+		});
+		expect(state.rodadaAtual.palpiteModo).toBe('rock');
+		expect(state.rodadaAtual.palpiteDesenho).toBeNull();
+	});
+
+	it('deve mapear campos de escala da balança no FULL_SYNC', () => {
+		let state = createInitialGameState('SALA1');
+		state = gameReducer(state, {
+			type: 'FULL_SYNC',
+			payload: {
+				codigo: 'SALA1',
+				fase: 'RODADA_PALPITE',
+				rodada: 1,
+				equipeAtiva: 'A',
+				rodadaAtiva: {
+					numero: 1,
+					equipe: 'A',
+					codificadorId: 'p1',
+					palpiteiroId: 'p2',
+					metaOculta: 75,
+					metaAreaPx2: 718.345,
+					palpiteAreaPx2: -718.345,
+					palpiteLado: 'left',
+					palpiteModo: 'draw',
+					palpiteDesenho: 'data:image/webp;base64,XYZ',
+					sliderPosicao: 37.5
+				}
+			}
+		});
+
+		expect(state.rodadaAtual.metaAreaPx2).toBeCloseTo(718.345, 6);
+		expect(state.rodadaAtual.palpiteAreaPx2).toBeCloseTo(-718.345, 6);
+		expect(state.rodadaAtual.palpite).toBe(37);
+		expect(state.rodadaAtual.palpiteLado).toBe('left');
+		expect(state.rodadaAtual.palpiteModo).toBe('draw');
+		expect(state.rodadaAtual.palpiteDesenho).toBe('data:image/webp;base64,XYZ');
+		expect(state.rodadaAtual.sliderPosicao).toBe(37.5);
+	});
+
+	it('UPDATE_SCALE_PREVIEW deriva lado da área, volta modo omitido para rock e rejeita desenho inválido', () => {
+		let state = createInitialGameState('SALA1');
+		state.fase = 'RODADA_PALPITE';
+
+		state = gameReducer(state, {
+			type: 'UPDATE_SCALE_PREVIEW',
+			payload: {
+				posicao: 25,
+				areaPx2: -718.345,
+				lado: 'right',
+				modo: 'draw',
+				desenho: 'javascript:alert(1)'
+			}
+		});
+		expect(state.rodadaAtual.palpiteLado).toBe('left');
+		expect(state.rodadaAtual.palpiteModo).toBe('draw');
+		expect(state.rodadaAtual.palpiteDesenho).toBeNull();
+
+		// Omitir modo deve normalizar para rock igual ao backend Go
+		state = gameReducer(state, {
+			type: 'UPDATE_SCALE_PREVIEW',
+			payload: {
+				posicao: 62.5,
+				areaPx2: 718.345
+			}
+		});
+		expect(state.rodadaAtual.palpiteModo).toBe('rock');
+		expect(state.rodadaAtual.palpiteLado).toBe('right');
+		expect(state.rodadaAtual.palpiteDesenho).toBeNull();
+	});
+
+	it('FULL_SYNC deriva palpite de palpiteAreaPx2/sliderPosicao e bloqueia metaAreaPx2 sem metaOculta', () => {
+		let state = createInitialGameState('SALA1');
+		state.rodadaAtual.palpite = 88;
+		state = gameReducer(state, {
+			type: 'FULL_SYNC',
+			payload: {
+				codigo: 'SALA1',
+				fase: 'RODADA_PALPITE',
+				rodada: 1,
+				equipeAtiva: 'A',
+				rodadaAtiva: {
+					numero: 1,
+					equipe: 'A',
+					codificadorId: 'p1',
+					palpiteiroId: 'p2',
+					metaOculta: null,
+					metaAreaPx2: 999,
+					palpiteAreaPx2: 718.345,
+					sliderPosicao: 62.5,
+					palpiteModo: 'draw',
+					palpiteDesenho: '<svg onload=alert(1)>'
+				}
+			}
+		});
+
+		expect(state.rodadaAtual.palpite).toBe(63);
+		expect(state.rodadaAtual.metaAreaPx2).toBeNull();
+		expect(state.rodadaAtual.palpiteDesenho).toBeNull();
+	});
+
+	it('UPDATE_SCALE_PREVIEW ignora pacotes tardios fora da fase RODADA_PALPITE', () => {
+		const state = createInitialGameState('SALA1');
+		state.fase = 'RODADA_REVELACAO';
+		state.rodadaAtual.palpite = 71;
+		state.rodadaAtual.palpiteAreaPx2 = 600;
+		state.rodadaAtual.palpiteLado = 'right';
+		state.rodadaAtual.palpiteModo = 'draw';
+		state.rodadaAtual.palpiteDesenho = 'data:image/png;base64,ORIGINAL';
+		state.rodadaAtual.revelada = true;
+
+		const next = gameReducer(state, {
+			type: 'UPDATE_SCALE_PREVIEW',
+			payload: {
+				posicao: 12,
+				areaPx2: -2100,
+				lado: 'left',
+				modo: 'rock',
+				desenho: ''
+			}
+		});
+
+		expect(next).toBe(state);
+		expect(next.rodadaAtual.palpite).toBe(71);
+		expect(next.rodadaAtual.palpiteAreaPx2).toBe(600);
+		expect(next.rodadaAtual.palpiteLado).toBe('right');
+		expect(next.rodadaAtual.palpiteDesenho).toBe('data:image/png;base64,ORIGINAL');
+	});
 });

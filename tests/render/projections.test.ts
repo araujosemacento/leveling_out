@@ -4,10 +4,12 @@ import {
 	getPlayerRoleProjection,
 	getRevealProjection,
 	getRoundSpectrumProjection,
+	getScaleRoundProjection,
 	getScoreBoardProjection,
 	getTubeProjection,
 	getVictoryProjection
 } from '../../src/lib/engine/render/projections';
+import { getRockMetricsFromSpectrum } from '../../src/lib/engine/render/rock-area';
 import { createInitialGameState } from '../../src/lib/engine/update/state-machine';
 
 describe('Projeções Puras de Renderização (render/projections.ts)', () => {
@@ -206,6 +208,132 @@ describe('Projeções Puras de Renderização (render/projections.ts)', () => {
 			expect(rev.placarA).toBe(4);
 			expect(rev.placarB).toBe(2);
 			expect(rev.transicaoEmIso).toBe('2026-11-25T05:10:00Z');
+			expect(rev.metaLado).toBe('right');
+			expect(rev.metaHeightPx).toBeGreaterThan(0);
+			expect(rev.metaAreaPct).toBeCloseTo(getRockMetricsFromSpectrum(74).areaPct, 6);
+			expect(rev.palpiteAreaPct).toBeCloseTo(72, 6);
+			expect(rev.palpiteLado).toBe('right');
+			expect(rev.palpiteDesenho).toBeNull();
+			expect(rev.scoringZones).toHaveLength(3);
+		});
+
+		it('aplica guarda Zero Trust em getRevealProjection antes da revelação e fallback para metaAreaPx2 === 0', () => {
+			const state = createInitialGameState('SALA1');
+			state.fase = 'RODADA_PALPITE';
+			state.equipeAtiva = 'A';
+			state.rodadaAtual = {
+				numero: 1,
+				equipeAtiva: 'A',
+				codificadorId: 'p1',
+				palpiteiroId: 'p2',
+				carta: { id: 'c1', left: 'Frio', right: 'Quente' },
+				metaOculta: 75,
+				metaAreaPx2: 0,
+				dica: 'Chá',
+				palpite: 50,
+				resultado: { points: 4, diff: 0, tier: 'NA_MOSCA', label: 'Na Mosca!' },
+				revelada: false
+			};
+
+			const revPalpiteiro = getRevealProjection(state, 'p2');
+			expect(revPalpiteiro.metaReal).toBe(50);
+			expect(revPalpiteiro.metaAreaPct).toBe(50);
+			expect(revPalpiteiro.metaHeightPx).toBe(0);
+			expect(revPalpiteiro.metaLado).toBe('none');
+			expect(revPalpiteiro.pontosGanhos).toBe(0);
+			expect(revPalpiteiro.scoringZones).toEqual([]);
+
+			const revCodificador = getRevealProjection(state, 'p1');
+			expect(revCodificador.metaReal).toBe(75);
+			expect(revCodificador.metaAreaPct).toBeCloseTo(62.5, 6);
+			expect(revCodificador.scoringZones).toEqual([]);
+		});
+	});
+
+	describe('getScaleRoundProjection (Balança & Zero Trust)', () => {
+		it('oculta estritamente metaAreaPct, metaHeightPx e scoringZones para não-codificadores em DICA e PALPITE', () => {
+			const state = createInitialGameState('SALA1');
+			state.fase = 'RODADA_PALPITE';
+			state.equipeAtiva = 'A';
+			state.equipes.A.membros = [
+				{ id: 'p1', nome: 'Alfa', equipe: 'A', isOnline: true },
+				{ id: 'p2', nome: 'Beta', equipe: 'A', isOnline: true }
+			];
+			state.equipes.B.membros = [{ id: 'p3', nome: 'Gama', equipe: 'B', isOnline: true }];
+			state.rodadaAtual = {
+				numero: 1,
+				equipeAtiva: 'A',
+				codificadorId: 'p1',
+				palpiteiroId: 'p2',
+				carta: { id: 'c1', left: 'Frio', right: 'Quente' },
+				metaOculta: 75,
+				metaAreaPx2: getRockMetricsFromSpectrum(75).signedAreaPx2,
+				dica: 'Chá morno',
+				palpite: 37,
+				palpiteAreaPx2: getRockMetricsFromSpectrum(25).signedAreaPx2,
+				palpiteLado: 'left',
+				palpiteModo: 'draw',
+				palpiteDesenho: 'data:image/png;base64,AAA',
+				resultado: null,
+				revelada: false
+			};
+
+			const cod = getScaleRoundProjection(state, 'p1');
+			expect(cod.isCodificador).toBe(true);
+			expect(cod.podeManipularBalanca).toBe(false);
+			expect(cod.metaAreaPct).toBeCloseTo(62.5, 6);
+			expect(cod.metaHeightPx).toBeCloseTo(36, 6);
+			expect(cod.metaLado).toBe('right');
+			expect(cod.scoringZones).toEqual([]);
+
+			for (const viewerId of ['p2', 'p3', null]) {
+				const proj = getScaleRoundProjection(state, viewerId);
+				expect(proj.metaAreaPct).toBeNull();
+				expect(proj.metaHeightPx).toBeNull();
+				expect(proj.metaLado).toBe('none');
+				expect(proj.scoringZones).toEqual([]);
+				expect(proj.palpiteAreaPct).toBeCloseTo(37.5, 6);
+				expect(proj.palpiteLado).toBe('left');
+				expect(proj.palpiteModo).toBe('draw');
+				expect(proj.palpiteDesenho).toBe('data:image/png;base64,AAA');
+			}
+
+			expect(getScaleRoundProjection(state, 'p2').podeManipularBalanca).toBe(true);
+			expect(getScaleRoundProjection(state, 'p3').podeManipularBalanca).toBe(false);
+		});
+
+		it('expõe metaAreaPct e scoringZones para todos em RODADA_REVELACAO e VITORIA', () => {
+			const state = createInitialGameState('SALA1');
+			state.fase = 'RODADA_REVELACAO';
+			state.rodadaAtual.codificadorId = 'p1';
+			state.rodadaAtual.palpiteiroId = 'p2';
+			state.rodadaAtual.metaOculta = 75;
+			state.rodadaAtual.revelada = true;
+
+			const proj = getScaleRoundProjection(state, 'p3');
+			expect(proj.metaAreaPct).toBeCloseTo(62.5, 6);
+			expect(proj.metaHeightPx).toBeCloseTo(36, 6);
+			expect(proj.metaLado).toBe('right');
+			expect(proj.scoringZones).toHaveLength(3);
+			expect(proj.scoringZones[2]).toEqual({
+				tier: 'NA_MOSCA',
+				points: 4,
+				startPct: 60.5,
+				endPct: 64.5
+			});
+		});
+
+		it('não permite manipular balança ou digitar dica quando jogador não pertence à equipe ativa (minhaEquipe === null)', () => {
+			const state = createInitialGameState('SALA1');
+			state.fase = 'RODADA_PALPITE';
+			state.equipeAtiva = 'A';
+			state.rodadaAtual.codificadorId = 'p1';
+			state.rodadaAtual.palpiteiroId = 'p2';
+			state.jogadoresAleatorios = [{ id: 'p2', nome: 'Beta', equipe: 'ALEATORIO', isOnline: true }];
+
+			const proj = getScaleRoundProjection(state, 'p2');
+			expect(proj.isPalpiteiro).toBe(true);
+			expect(proj.podeManipularBalanca).toBe(false);
 		});
 	});
 

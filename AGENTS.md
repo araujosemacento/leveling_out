@@ -28,7 +28,7 @@ Leia [CONSTRAINTS.md](CONSTRAINTS.md) antes de editar e nunca o enfraqueça:
 **Leveling Out** é um _party game_ de dedução social (0% a 100%):
 
 1. _Lobby e Iniciativa:_ Ingresso via `/[sala]`, times Pato e Ganso e disputa de PPT.
-2. _Core Loop:_ Escolha de espectro, dica conceitual, arrasto analógico e revelação (+4, +3, +2 ou 0 pontos).
+2. _Core Loop:_ Escolha de espectro, dica conceitual, calibração na balança (desenho em giz no desktop ou arrasto vertical da pedra no mobile) e revelação (+4, +3, +2 ou 0 pontos).
 3. _Conclusão:_ Turnos alternados até 10 pontos e revanche imediata.
 
 ---
@@ -63,7 +63,7 @@ Catalogação completa em [docs/agents/architecture.md](docs/agents/architecture
 
 - **Tipografia:** `Playpen Sans` (`--font-title`), `Yusei Magic` (`--font-sub`), `Sniglet` (`--font-body`) e `Fira Code` (`--font-code`).
 - **Superfície Única Escura e Mobile-First:** Fundo `#1c1c1c` e giz `#ffffff` em `src/routes/layout.css`, sem `data-theme` ou prefixo `dark:`, com `min-h-dvh`, `overflow-x: clip`, alvos táteis `>= 44px` e `prefers-reduced-motion`.
-- **Ações e Divisões:** Botões em `Yusei Magic` sem caixas (traço inferior no hover) e colunas separadas apenas por linhas em giz.
+- **Ações e Divisões:** Botões em `Yusei Magic` sem caixas (traço inferior no hover com partículas de poeira de giz), filtros SVG `#chalk-regular` e `#chalk-thin`, cursor em giz (`static/chalk.png`) no desktop e colunas separadas apenas por linhas em giz.
 
 ---
 
@@ -81,9 +81,9 @@ Catalogação completa em [docs/agents/architecture.md](docs/agents/architecture
 
 Histórico das Fases 1 a 3 em [docs/agents/roadmap.md](docs/agents/roadmap.md).
 
-### Fase 4: Redesign Mobile-First Quadro Negro e Giz
+### Fase 4: Redesign Mobile-First Quadro Negro e Giz (Concluída)
 
 - [x] Limpeza do design legado (`src/lib/glass/`, Soft UI, Light/Dark e arenas antigas) preservando motor e backend (`ADR-001`, `ADR-002`).
-- [x] Fundação CSS mobile-first, `CONSTRAINTS.md` atualizado e ADRs registrados.
-- [ ] Implementação visual dos mockups Figma de `Início`, `Modais` e `Lobby` (`docs/handoffs/chalk-ui-iteration.md`).
-- [ ] Design no Figma e implementação incremental das fases pós-lobby (`PPT`, `Espectro`, `Revelação`, `Vitória`).
+- [x] Fundação CSS mobile-first, `CONSTRAINTS.md` (orçamento gzip `<= 95 KB`) e ADRs registrados.
+- [x] Implementação visual dos mockups Figma de `Início`, `Modais` e `Lobby` (`docs/handoffs/chalk-ui-iteration.md`).
+- [x] Implementação completa das arenas pós-lobby em quadro negro e giz (`PPT`, `Espectro`, `Dica`, `Palpite` com balança/pedra e desenho em giz com gravidade, `Revelação` e `Vitória` com revanche), estabilidade zero-CLS e texturas de giz.

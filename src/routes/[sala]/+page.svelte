@@ -7,6 +7,15 @@
 	import { GameSocket } from '$lib/network/game-socket';
 	import LobbyArena from '$lib/components/LobbyArena.svelte';
 	import NicknameModal from '$lib/components/NicknameModal.svelte';
+	import PptArena from '$lib/components/PptArena.svelte';
+	import RoomHeader from '$lib/components/RoomHeader.svelte';
+	import RoundClueArena from '$lib/components/RoundClueArena.svelte';
+	import RoundGuessArena from '$lib/components/RoundGuessArena.svelte';
+	import RoundRevealArena from '$lib/components/RoundRevealArena.svelte';
+	import SpectrumPickerArena from '$lib/components/SpectrumPickerArena.svelte';
+	import TeamWatermarks from '$lib/components/TeamWatermarks.svelte';
+	import VictoryArena from '$lib/components/VictoryArena.svelte';
+	import * as roomHelpers from './room-helpers';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -20,30 +29,15 @@
 	let sessionToken = $state('');
 	let playerName = $state('Jogador');
 	let copied = $state(false);
+	let copyError = $state('');
 	let avisoTemporario = $state('');
 	let avisoTimeout: ReturnType<typeof setTimeout> | null = null;
 	let isStartingMatch = $state(false);
+	let hasJoinedSession = $state(false);
+	let isReconnecting = $state(false);
 	let engine = $state<GameEngine | null>(null);
 	let gameState = $state<GameState | null>(null);
-	let lobby = $derived(engine && gameState ? engine.getLobbyProjection(localPlayerId) : null);
-
-	const ROUND_PHASE_LABELS: Record<string, string> = {
-		ESCOLHA_CARTA: 'Espectro',
-		ESCOLHA_ESPECTRO: 'Espectro',
-		RODADA_DICA: 'Dica',
-		RODADA_PALPITE: 'Palpite',
-		RODADA_REVELACAO: 'Revelação'
-	};
-
-	let phaseLabel = $derived.by(() => {
-		const fase = (gameState?.fase as string | undefined) ?? 'LOBBY';
-		if (fase === 'PPT_DISPUTA' || fase === 'PPT_RESULTADO' || fase === 'INICIATIVA') {
-			return 'Iniciativa';
-		}
-		if (fase === 'VITORIA') return 'Resultado Final';
-		const roundName = ROUND_PHASE_LABELS[fase];
-		return roundName ? `Rodada ${gameState?.rodadaAtual?.numero || 1} : ${roundName}` : 'Lobby';
-	});
+	let vm = $derived(roomHelpers.getRoomViewModel(engine, gameState, localPlayerId));
 
 	let unsubscribeEngine: (() => void) | null = null;
 	let socket: GameSocket | null = null;
@@ -75,35 +69,36 @@
 		avisoTimeout = null;
 		pendingTeamTimeout = null;
 		pendingTeamChoice = null;
+		hasJoinedSession = false;
+		isReconnecting = false;
 	}
 
 	function redirecionarComAlerta(motivo: string) {
 		pararCiclosDeRede();
-		for (const key of [
-			'leveling_roomCode',
-			'leveling_playerId',
-			'leveling_sessionToken',
-			'leveling_playerName'
-		]) {
-			window.sessionStorage.removeItem(key);
-		}
-		if (typeof window !== 'undefined') {
-			window.sessionStorage.setItem('leveling_alerta_global', motivo);
-		}
+		roomHelpers.clearRoomSession(motivo);
 		goto(resolve('/'));
+	}
+
+	function marcarSessaoAtiva() {
+		hasJoinedSession = true;
+		isReconnecting = false;
+		statusConexao = 'CONECTADO';
 	}
 
 	function inicializarSocket() {
 		socket = new GameSocket({
 			onWelcome: (w) => {
 				salvarCredenciaisLocais(w.playerId, w.sessionToken, w.nome || playerName);
-				statusConexao = 'CONECTADO';
+				marcarSessaoAtiva();
 			},
 			onSync: (snapshot) => {
 				aplicarSnapshotNaEngine(snapshot);
-				statusConexao = 'CONECTADO';
+				marcarSessaoAtiva();
 			},
-			onSliderStream: (pos) => engine?.updateSliderPreview(pos),
+			onSliderStream: (pos, scale) => {
+				if (gameState?.fase === 'RODADA_PALPITE')
+					engine?.updateScalePreview({ posicao: pos, ...scale });
+			},
 			onKicked: (m) => redirecionarComAlerta(m || 'Você foi expulso da sala pelo anfitrião.'),
 			onBanned: (m) =>
 				redirecionarComAlerta(
@@ -111,7 +106,10 @@
 				),
 			onNotification: (msg) => mostrarAviso(msg),
 			onError: (msg) => {
-				if (statusConexao === 'CONECTANDO' || statusConexao === 'AGUARDANDO_APELIDO') {
+				if ((!hasJoinedSession && statusConexao !== 'ERRO') || msg === '') {
+					if (roomHelpers.isRoomEntryBlockedError(msg)) socket?.desconectar();
+					hasJoinedSession = false;
+					isReconnecting = false;
 					erroIngresso = msg;
 					statusConexao = 'AGUARDANDO_APELIDO';
 				} else {
@@ -119,7 +117,15 @@
 				}
 			},
 			onStatusChange: (s) => {
-				if (s === 'CONECTANDO' && statusConexao !== 'AGUARDANDO_APELIDO') {
+				if (hasJoinedSession) {
+					isReconnecting = s !== 'CONECTADO';
+					return;
+				}
+				if (
+					s === 'CONECTANDO' &&
+					statusConexao !== 'AGUARDANDO_APELIDO' &&
+					statusConexao !== 'VERIFICANDO'
+				) {
 					statusConexao = 'CONECTANDO';
 				}
 			}
@@ -129,18 +135,15 @@
 	function verificarSessaoExistente() {
 		statusConexao = 'VERIFICANDO';
 		erroIngresso = '';
-		const savedRoom = window.sessionStorage.getItem('leveling_roomCode');
-		const savedPlayerId = window.sessionStorage.getItem('leveling_playerId');
-		const savedToken = window.sessionStorage.getItem('leveling_sessionToken');
-		const savedName = window.sessionStorage.getItem('leveling_playerName');
-		if (savedName) rawNickname = savedName;
+		const saved = roomHelpers.loadRoomSession();
+		if (saved.name) rawNickname = saved.name;
 
-		if (savedRoom === roomCode && savedPlayerId && savedToken) {
-			localPlayerId = savedPlayerId;
-			sessionToken = savedToken;
-			playerName = savedName || 'Jogador';
+		if (saved.roomCode === roomCode && saved.playerId && saved.token) {
+			localPlayerId = saved.playerId;
+			sessionToken = saved.token;
+			playerName = saved.name || 'Jogador';
 			inicializarEngine();
-			socket?.conectar(roomCode, savedPlayerId, savedToken, playerName);
+			socket?.conectar(roomCode, saved.playerId, saved.token, playerName);
 		} else {
 			statusConexao = 'AGUARDANDO_APELIDO';
 		}
@@ -151,10 +154,7 @@
 		sessionToken = token;
 		playerName = nome;
 		engine?.setPlayer(id, nome, 'ALEATORIO');
-		window.sessionStorage.setItem('leveling_roomCode', roomCode);
-		window.sessionStorage.setItem('leveling_playerId', id);
-		window.sessionStorage.setItem('leveling_sessionToken', token);
-		window.sessionStorage.setItem('leveling_playerName', nome);
+		roomHelpers.saveRoomSession(roomCode, id, token, nome);
 	}
 
 	function handleEntrarComApelido(e: SubmitEvent) {
@@ -184,37 +184,13 @@
 
 	function aplicarSnapshotNaEngine(snap: any) {
 		if (!engine || !snap) return;
-		const equipeFinal: LobbyTeamChoice = pendingTeamChoice ? pendingTeamChoice.target : 'ALEATORIO';
-		engine.reconcileFullSync({
-			codigo: snap.codigo,
-			fase: snap.fase || 'LOBBY',
-			hostId: snap.hostId || null,
-			rodada: snap.rodada || 1,
-			equipeAtiva: snap.equipeAtiva || 'A',
-			placarA: snap.placarA || 0,
-			placarB: snap.placarB || 0,
-			vencedor: snap.vencedor || null,
-			motivoFim: snap.motivoFim || null,
-			ppt: snap.ppt,
-			rodadaAtiva: snap.rodadaAtiva,
-			cartasOpcoes: snap.cartasOpcoes || snap.cartasEspectroOpcoes,
-			historico: snap.historico,
-			jogadores: (snap.jogadores || []).map((j: any) => ({
-				id: j.playerId,
-				playerId: j.playerId,
-				nome: j.nome,
-				equipe:
-					j.playerId === localPlayerId && pendingTeamChoice ? equipeFinal : j.equipe || 'ALEATORIO',
-				papel: j.papel || 'ESPECTADOR',
-				isHost: j.isHost || false,
-				isOnline: j.isOnline ?? true
-			}))
-		});
+		const pendingTarget = pendingTeamChoice ? pendingTeamChoice.target : null;
+		engine.reconcileFullSync(roomHelpers.buildFullSyncPayload(snap, localPlayerId, pendingTarget));
 
 		if (snap.ppt?.meuLance) engine.setMeuLancePpt(snap.ppt.meuLance);
 		if (pendingTeamChoice) {
-			const me = (snap.jogadores || []).find((j: any) => j.playerId === localPlayerId);
-			if (me?.equipe === pendingTeamChoice.target) {
+			const me = (snap.jogadores || []).find((j: any) => (j.playerId || j.id) === localPlayerId);
+			if (snap.fase !== 'LOBBY' || me?.equipe === pendingTeamChoice.target) {
 				pendingTeamChoice = null;
 				if (pendingTeamTimeout) clearTimeout(pendingTeamTimeout);
 			}
@@ -222,60 +198,62 @@
 	}
 
 	function solicitarTrocaEquipe(targetEquipe: LobbyTeamChoice) {
-		if (!lobby || statusConexao !== 'CONECTADO' || lobby.minhaEquipe === targetEquipe) return;
-		if (targetEquipe === 'A' && !lobby.podeEscolherPato) {
-			return mostrarAviso('A Equipe Pato já atingiu o limite de 2 integrantes.');
-		}
-		if (targetEquipe === 'B' && !lobby.podeEscolherGanso) {
-			return mostrarAviso('A Equipe Ganso já atingiu o limite de 2 integrantes.');
-		}
+		if (!vm.lobby || statusConexao !== 'CONECTADO' || vm.lobby.minhaEquipe === targetEquipe) return;
+		const limitError = roomHelpers.getTeamSwitchError(targetEquipe, vm.lobby);
+		if (limitError) return mostrarAviso(limitError);
 		if (pendingTeamTimeout) clearTimeout(pendingTeamTimeout);
 		pendingTeamChoice = { target: targetEquipe, timestamp: Date.now() };
 		pendingTeamTimeout = setTimeout(() => (pendingTeamChoice = null), 3500);
 		socket?.escolherEquipe(targetEquipe);
 	}
 
+	const actions = roomHelpers.createRoomActions(() => ({
+		isConnected: statusConexao === 'CONECTADO',
+		isHost: vm.isHost,
+		fase: gameState?.fase,
+		engine,
+		socket,
+		ppt: vm.ppt,
+		spectrumPicker: vm.spectrumPicker,
+		scaleRound: vm.scaleRound,
+		victory: vm.victory
+	}));
+
 	function handleIniciarPartida() {
-		if (!lobby?.podeIniciarPartida || isStartingMatch || statusConexao !== 'CONECTADO') return;
+		if (!vm.lobby?.podeIniciarPartida || isStartingMatch || statusConexao !== 'CONECTADO') return;
 		isStartingMatch = true;
 		socket?.iniciarPartida();
 		setTimeout(() => (isStartingMatch = false), 1000);
 	}
 
-	function handleExpulsarJogador(alvoPlayerId: string, alvoNome: string) {
-		if (!lobby?.isHost || statusConexao !== 'CONECTADO') return;
-		if (!confirm(`Expulsar "${alvoNome}" da sala?`)) return;
-		socket?.expulsarJogador(alvoPlayerId);
-		mostrarAviso(`"${alvoNome}" foi expulso da sala.`);
-	}
-
-	function handleBanirJogador(alvoPlayerId: string, alvoNome: string) {
-		if (!lobby?.isHost || statusConexao !== 'CONECTADO') return;
-		if (!confirm(`Banir "${alvoNome}" da sala? O dispositivo será bloqueado nesta partida.`))
-			return;
-		socket?.banirJogador(alvoPlayerId);
-		mostrarAviso(`"${alvoNome}" foi banido desta sala.`);
-	}
-
-	function handleAbortMatch() {
-		if (!lobby?.isHost || gameState?.fase === 'LOBBY' || statusConexao !== 'CONECTADO') return;
-		socket?.desfazerPartida();
+	function handleModerarJogador(acao: 'kick' | 'ban', alvoPlayerId: string, alvoNome: string) {
+		if (!vm.isHost || statusConexao !== 'CONECTADO') return;
+		const { confirmText, noticeText } = roomHelpers.getModerationMessages(acao, alvoNome);
+		if (!confirm(confirmText)) return;
+		if (acao === 'kick') socket?.expulsarJogador(alvoPlayerId);
+		else socket?.banirJogador(alvoPlayerId);
+		mostrarAviso(noticeText);
 	}
 
 	async function copyRoomLink() {
-		try {
-			await navigator.clipboard.writeText(window.location.href);
-			copied = true;
-			setTimeout(() => (copied = false), 2500);
-		} catch (e) {
-			console.error('Falha ao copiar link:', e);
+		copyError = '';
+		const err = await roomHelpers.copyCurrentUrl();
+		if (err) {
+			copyError = err;
+			setTimeout(() => (copyError = ''), 3500);
+			return;
 		}
+		copied = true;
+		setTimeout(() => (copied = false), 2500);
 	}
 </script>
 
-<svelte:head>
-	<title>{phaseLabel} : Sala {roomCode} : Leveling Out</title>
-</svelte:head>
+<svelte:head><title>{vm.phaseLabel} : Sala {roomCode} : Leveling Out</title></svelte:head>
+
+<TeamWatermarks
+	visible={statusConexao !== 'CONECTADO' || vm.mostrarMarcasAgua}
+	celebrating={statusConexao === 'CONECTADO' && vm.emFaseVitoria}
+/>
 
 <NicknameModal
 	isOpen={statusConexao === 'AGUARDANDO_APELIDO' || statusConexao === 'CONECTANDO'}
@@ -287,60 +265,85 @@
 />
 
 {#if statusConexao === 'VERIFICANDO'}
-	<div class="flex min-h-dvh flex-col items-center justify-center px-4 text-center">
-		<p class="font-body text-base text-chalk-muted">Conectando à sala...</p>
-	</div>
+	<p class="m-auto px-4 text-center font-body text-base text-chalk-muted">Conectando à sala...</p>
 {:else if statusConexao === 'CONECTADO'}
 	<div
-		class="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-between gap-8 px-4 py-8 sm:px-8"
+		class="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col justify-between gap-4 px-4 py-4 sm:gap-5 sm:px-8 sm:py-5"
 	>
-		<header class="flex flex-col items-center gap-2 text-center">
-			<div class="flex flex-wrap items-center justify-center gap-3">
-				<h1 class="font-title text-3xl text-chalk sm:text-5xl">{roomCode}</h1>
-				<button
-					type="button"
-					onclick={copyRoomLink}
-					class="min-h-11 min-w-11 cursor-pointer px-3 font-body text-sm text-chalk-muted underline hover:text-chalk"
-				>
-					{copied ? 'Link copiado' : 'Copiar link'}
-				</button>
-			</div>
-			<div class="h-0.5 w-48 bg-chalk-line"></div>
-			<p class="font-body text-sm text-chalk-muted">
-				{lobby?.totalJogadores || 0}/4 jogadores : {playerName}
-			</p>
-		</header>
-
-		{#if avisoTemporario}
-			<p role="status" class="text-center font-body text-sm text-chalk-danger">
-				{avisoTemporario}
+		<RoomHeader
+			{roomCode}
+			totalJogadores={vm.totalJogadores}
+			{copied}
+			{copyError}
+			subtitle={vm.headerMeta.subtitle}
+			countdownIso={vm.headerMeta.countdownIso}
+			onCopyLink={copyRoomLink}
+		/>
+		{#if avisoTemporario || isReconnecting}
+			<p
+				role="status"
+				aria-live="polite"
+				class="pointer-events-none fixed top-3 left-1/2 z-40 -translate-x-1/2 bg-board/95 px-4 py-1.5 text-center font-body text-sm {avisoTemporario
+					? 'text-chalk-danger'
+					: 'text-chalk-muted'}"
+			>
+				{avisoTemporario || 'Reconectando à sala...'}
 			</p>
 		{/if}
-
 		{#if gameState?.fase === 'LOBBY'}
 			<LobbyArena
-				{lobby}
+				lobby={vm.lobby}
 				{localPlayerId}
 				{isStartingMatch}
 				onSelectTeam={solicitarTrocaEquipe}
 				onStartMatch={handleIniciarPartida}
-				onKickPlayer={handleExpulsarJogador}
-				onBanPlayer={handleBanirJogador}
+				onKickPlayer={(id, nome) => handleModerarJogador('kick', id, nome)}
+				onBanPlayer={(id, nome) => handleModerarJogador('ban', id, nome)}
+			/>
+		{:else if vm.emFasePpt}
+			<PptArena
+				ppt={vm.ppt}
+				isHost={vm.isHost}
+				onSelectMove={actions.sendPpt}
+				onAbortMatch={actions.abortMatch}
+			/>
+		{:else if vm.emFaseEspectro}
+			<SpectrumPickerArena
+				picker={vm.spectrumPicker}
+				partnerName={vm.parceiroAtivoNome}
+				isHost={vm.isHost}
+				onPreSelect={actions.preSelectSpectrum}
+				onVote={actions.voteSpectrum}
+				onConfirm={actions.confirmSpectrum}
+				onAbortMatch={actions.abortMatch}
+			/>
+		{:else if gameState?.fase === 'RODADA_DICA' && vm.scaleRound}
+			<RoundClueArena
+				proj={vm.scaleRound}
+				isHost={vm.isHost}
+				onSubmitClue={actions.submitClue}
+				onAbortMatch={actions.abortMatch}
+			/>
+		{:else if gameState?.fase === 'RODADA_PALPITE' && vm.scaleRound}
+			<RoundGuessArena
+				proj={vm.scaleRound}
+				isHost={vm.isHost}
+				onScaleChange={actions.updateScale}
+				onConfirmGuess={actions.confirmGuess}
+				onAbortMatch={actions.abortMatch}
+			/>
+		{:else if vm.emFaseRevelacao && vm.reveal}
+			<RoundRevealArena reveal={vm.reveal} isHost={vm.isHost} onAbortMatch={actions.abortMatch} />
+		{:else if vm.emFaseVitoria && vm.victory}
+			<VictoryArena
+				victory={vm.victory}
+				isHost={vm.isHost}
+				onRematch={actions.requestRematch}
+				onAbortMatch={actions.abortMatch}
+				onLeaveRoom={() => redirecionarComAlerta('')}
 			/>
 		{:else}
-			<section class="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-				<h2 class="font-title text-3xl text-chalk sm:text-4xl">Fase em reconstrução</h2>
-				<p class="font-body text-base text-chalk-muted">{phaseLabel}</p>
-				{#if lobby?.isHost}
-					<button
-						type="button"
-						onclick={handleAbortMatch}
-						class="min-h-11 min-w-11 cursor-pointer border-b-2 border-chalk-line px-6 py-2 font-sub text-2xl text-chalk hover:opacity-80"
-					>
-						Voltar ao Lobby
-					</button>
-				{/if}
-			</section>
+			<p class="my-auto text-center font-body text-base text-chalk-muted">Sincronizando fase...</p>
 		{/if}
 	</div>
 {/if}

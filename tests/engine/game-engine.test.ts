@@ -212,4 +212,39 @@ describe('Motor Canônico Reativo (GameEngine & Máquina de Estados)', () => {
 		expect(state.rodadaAtual.metaOculta).toBe(25);
 		expect(state.ppt?.estado).toBe('RESULTADO');
 	});
+
+	it('deve expor updateScalePreview e getScaleRoundProjection no GameEngine', () => {
+		const engine = new GameEngine('SALA-SCALE');
+		engine.reconcileFullSync({
+			codigo: 'SALA-SCALE',
+			fase: 'RODADA_PALPITE',
+			rodada: 1,
+			equipeAtiva: 'A',
+			rodadaAtiva: {
+				numero: 1,
+				equipe: 'A',
+				codificadorId: 'p1',
+				palpiteiroId: 'p2',
+				espectroEsquerda: 'Leve',
+				espectroDireita: 'Pesado',
+				dica: 'Pena',
+				palpite: 50
+			}
+		});
+		engine.setPlayer('p2', 'Beta', 'A');
+		engine.updateScalePreview({
+			posicao: 37.5,
+			areaPx2: -718.345,
+			lado: 'left',
+			modo: 'rock'
+		});
+
+		const proj = engine.getScaleRoundProjection('p2');
+		expect(proj.podeManipularBalanca).toBe(true);
+		expect(proj.metaAreaPct).toBeNull();
+		expect(proj.palpiteAreaPct).toBeCloseTo(37.5, 6);
+		expect(proj.palpiteSignedAreaPx2).toBeCloseTo(-718.345, 6);
+		expect(proj.palpiteLado).toBe('left');
+		expect(proj.palpiteModo).toBe('rock');
+	});
 });

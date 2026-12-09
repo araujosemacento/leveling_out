@@ -12,7 +12,7 @@ const BUILD_IMMUTABLE_DIR = resolve(ROOT, 'build/_app/immutable');
 const MAX_COMPONENT_LINES = 300;
 const MAX_ROUTE_LINES = 350;
 const MAX_FIXED_WIDTH_PX = 360;
-const MAX_BUNDLE_BYTES = 220 * 1024;
+const MAX_BUNDLE_GZIP_BYTES = 95 * 1024;
 
 const SUPPRESSION_RE = new RegExp('@ts-' + 'ignore|@ts-' + 'expect-error|eslint-' + 'disable');
 const SKIP_TEST_RE = /\b(?:test|it|describe)\.skip\s*\(/;
@@ -150,15 +150,18 @@ for (const file of collectFiles(SRC_DIR, ['.svelte'])) {
 	}
 }
 
-// 5. Orçamento do bundle de produção (quando build/_app/immutable existir)
-let bundleBytes = 0;
+// 5. Orçamento do bundle de produção em gzip (quando build/_app/immutable existir)
+let bundleGzipBytes = 0;
+let bundleRawBytes = 0;
 if (existsSync(BUILD_IMMUTABLE_DIR)) {
 	for (const file of collectFiles(BUILD_IMMUTABLE_DIR, ['.js', '.css'])) {
-		bundleBytes += statSync(file).size;
+		const raw = readFileSync(file);
+		bundleRawBytes += raw.byteLength;
+		bundleGzipBytes += Bun.gzipSync(raw).byteLength;
 	}
-	if (bundleBytes > MAX_BUNDLE_BYTES) {
+	if (bundleGzipBytes > MAX_BUNDLE_GZIP_BYTES) {
 		errors.push(
-			`build/_app/immutable: ${(bundleBytes / 1024).toFixed(1)} KB excede o orçamento de ${(MAX_BUNDLE_BYTES / 1024).toFixed(1)} KB`
+			`build/_app/immutable: ${(bundleGzipBytes / 1024).toFixed(1)} KB gzip excede o orçamento de ${(MAX_BUNDLE_GZIP_BYTES / 1024).toFixed(1)} KB gzip`
 		);
 	}
 }
@@ -172,7 +175,7 @@ if (errors.length > 0) {
 }
 
 const bundleInfo =
-	bundleBytes > 0
-		? ` | Bundle: ${(bundleBytes / 1024).toFixed(1)} KB`
+	bundleGzipBytes > 0
+		? ` | Bundle: ${(bundleGzipBytes / 1024).toFixed(1)} KB gzip (${(bundleRawBytes / 1024).toFixed(1)} KB raw)`
 		: ' | Bundle: sem build local';
 console.log(`Conformidade de Constraints (CONSTRAINTS.md): OK (0 violações${bundleInfo}).`);

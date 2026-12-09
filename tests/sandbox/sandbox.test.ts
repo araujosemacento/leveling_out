@@ -5,8 +5,9 @@ import {
 	PRESET_SEQUENCE,
 	projectSnapshotForPlayer
 } from './presets';
-import { GameSocket, sandboxController } from './mocks/mock-game-socket';
+import { GameSocket, sandboxController, type ScaleStreamData } from './mocks/mock-game-socket';
 import { GameEngine } from '$lib/engine';
+import { getRockMetricsFromSpectrum } from '$lib/engine/render/rock-area';
 
 describe('Sandbox Test Harness', () => {
 	test('todos os 21 presets canônicos estão catalogados e consistentes', () => {
@@ -260,6 +261,87 @@ describe('Sandbox Test Harness', () => {
 		expect(notifyCount).toBe(4);
 
 		unsub();
+		sandboxController.clearTimers();
+	});
+
+	test('MockGameSocket atualiza metadados da balança e pontua por área no CONFIRMAR_PALPITE', () => {
+		sandboxController.autoAdvanceReveal = false;
+		sandboxController.loadPreset('rodada_palpite');
+		sandboxController.setHiddenTarget(75); // areaPct = 62.5 => int 63
+
+		let streamedPos = 0;
+		let streamedScale: ScaleStreamData | undefined;
+		const socket = new GameSocket({
+			onSliderStream: (pos, scale) => {
+				streamedPos = pos;
+				streamedScale = scale;
+			}
+		});
+		socket.conectar('SALA-DEV', 'p2', 'mock-token', 'Beta');
+
+		const targetMetrics = getRockMetricsFromSpectrum(75);
+		socket.moverSlider(targetMetrics.areaPct, {
+			areaPx2: targetMetrics.signedAreaPx2,
+			lado: 'right',
+			modo: 'draw',
+			desenho: 'data:image/png;base64,MOCK'
+		});
+
+		expect(streamedPos).toBeCloseTo(62.5, 6);
+		expect(streamedScale).toEqual({
+			areaPx2: targetMetrics.signedAreaPx2,
+			lado: 'right',
+			modo: 'draw',
+			desenho: 'data:image/png;base64,MOCK'
+		});
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.palpiteAreaPx2).toBeCloseTo(
+			targetMetrics.signedAreaPx2,
+			6
+		);
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.palpiteLado).toBe('right');
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.palpiteModo).toBe('draw');
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.palpiteDesenho).toBe(
+			'data:image/png;base64,MOCK'
+		);
+
+		socket.confirmarPalpite();
+		expect(sandboxController.rawSnapshot.fase).toBe('REVELACAO');
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.pontos).toBe(4);
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.tier).toBe('NA_MOSCA');
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.diff).toBe(0);
+		expect(sandboxController.rawSnapshot.historico?.at(-1)?.palpiteAreaPx2).toBeCloseTo(
+			targetMetrics.signedAreaPx2,
+			6
+		);
+
+		// Rejeita desenho inválido no mock e não vaza metaAreaPx2 em SYNC antes da revelação
+		sandboxController.loadPreset('rodada_palpite');
+		sandboxController.setHiddenTarget(75);
+		sandboxController.rawSnapshot.rodadaAtiva!.metaAreaPx2 = targetMetrics.signedAreaPx2;
+		let lastSync: any = null;
+		const zeroTrustSocket = new GameSocket({
+			onSync: (snap) => {
+				lastSync = snap;
+			}
+		});
+		zeroTrustSocket.conectar('SALA-DEV', 'p2', 'mock-token', 'Beta');
+		expect(lastSync?.rodadaAtiva?.metaOculta).toBeNull();
+		expect(lastSync?.rodadaAtiva?.metaAreaPx2).toBeNull();
+
+		zeroTrustSocket.moverSlider(62.5, {
+			areaPx2: targetMetrics.signedAreaPx2,
+			lado: 'right',
+			modo: 'draw',
+			desenho: '<script>alert(1)</script>'
+		});
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.palpiteDesenho).toBe('');
+
+		// triggerRevealWithScore após entrada de escala deve resetar hasExplicitScaleInput e pontuar no tier pedido
+		sandboxController.triggerRevealWithScore('NA_MOSCA');
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.tier).toBe('NA_MOSCA');
+		expect(sandboxController.rawSnapshot.rodadaAtiva?.pontos).toBe(4);
+
+		sandboxController.autoAdvanceReveal = true;
 		sandboxController.clearTimers();
 	});
 });

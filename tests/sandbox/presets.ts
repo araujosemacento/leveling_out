@@ -100,7 +100,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Salgado',
 		esquerda: 'Insosso',
 		direita: 'Salgado',
-		categoria: 'Sensoriais e Físicos'
+		categoria: 'Sensorial'
 	},
 	{
 		id: 'c2',
@@ -108,7 +108,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Boss Battle',
 		esquerda: 'Sidequest',
 		direita: 'Boss Battle',
-		categoria: 'Cultura Pop e Ficcional'
+		categoria: 'Cultura Pop'
 	},
 	{
 		id: 'c3',
@@ -116,7 +116,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Fervendo',
 		esquerda: 'Gelado',
 		direita: 'Fervendo',
-		categoria: 'Sensoriais e Físicos'
+		categoria: 'Sensorial'
 	},
 	{
 		id: 'c4',
@@ -124,7 +124,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Empolgante',
 		esquerda: 'Entediante',
 		direita: 'Empolgante',
-		categoria: 'Juízos de Valor e Opinião'
+		categoria: 'Opinião'
 	},
 	{
 		id: 'c5',
@@ -132,7 +132,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Luxuoso',
 		esquerda: 'Barato',
 		direita: 'Luxuoso',
-		categoria: 'Juízos de Valor e Opinião'
+		categoria: 'Opinião'
 	},
 	{
 		id: 'c6',
@@ -140,7 +140,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Superestimado',
 		esquerda: 'Subestimado',
 		direita: 'Superestimado',
-		categoria: 'Juízos de Valor e Opinião'
+		categoria: 'Opinião'
 	},
 	{
 		id: 'c7',
@@ -148,7 +148,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Indestrutível',
 		esquerda: 'Frágil',
 		direita: 'Indestrutível',
-		categoria: 'Sensoriais e Físicos'
+		categoria: 'Sensorial'
 	},
 	{
 		id: 'c8',
@@ -156,7 +156,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Clássico atemporal',
 		esquerda: 'Modinha passageira',
 		direita: 'Clássico atemporal',
-		categoria: 'Juízos de Valor e Opinião'
+		categoria: 'Opinião'
 	},
 	{
 		id: 'c9',
@@ -164,7 +164,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Barulhento',
 		esquerda: 'Silencioso',
 		direita: 'Barulhento',
-		categoria: 'Sensoriais e Físicos'
+		categoria: 'Sensorial'
 	},
 	{
 		id: 'c10',
@@ -172,7 +172,7 @@ export const SANDBOX_SPECTRUM_DECK: SpectrumCard[] = [
 		right: 'Indispensável',
 		esquerda: 'Inútil',
 		direita: 'Indispensável',
-		categoria: 'Juízos de Valor e Opinião'
+		categoria: 'Opinião'
 	}
 ];
 
