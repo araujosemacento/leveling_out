@@ -1,6 +1,7 @@
 <script lang="ts">
+	import ActionTip from './ActionTip.svelte';
 	import ChalkButton from './ChalkButton.svelte';
-	import { teamBorderClass, teamTextClass } from './scale-geometry';
+	import { teamBgClass, teamTextClass } from './scale-geometry';
 	import type { LobbyProjection } from '$lib/engine/render/projections';
 	import type { LobbyTeamChoice } from '$lib/engine/types';
 
@@ -30,16 +31,7 @@
 
 	function registerTrigger(node: HTMLButtonElement, id: string) {
 		triggerRefs[id] = node;
-		return {
-			update(nextId: string) {
-				if (nextId !== id) {
-					delete triggerRefs[id];
-					id = nextId;
-					triggerRefs[id] = node;
-				}
-			},
-			destroy: () => delete triggerRefs[id]
-		};
+		return { destroy: () => delete triggerRefs[id] };
 	}
 
 	let columns = $derived([
@@ -49,17 +41,15 @@
 			members: lobby?.membrosPato || [],
 			countLabel: `${(lobby?.membrosPato || []).length}/2`,
 			canJoin: Boolean(lobby?.podeEscolherPato),
-			joinLabel: '+ Entrar',
-			hasBorderRight: true
+			joinLabel: '+ Entrar'
 		},
 		{
 			team: 'ALEATORIO' as LobbyTeamChoice,
 			title: 'Aleatório',
 			members: lobby?.membrosAleatorio || [],
-			countLabel: String((lobby?.membrosAleatorio || []).length),
+			countLabel: '',
 			canJoin: true,
-			joinLabel: '+ Sortear',
-			hasBorderRight: true
+			joinLabel: '+ Sortear'
 		},
 		{
 			team: 'B' as LobbyTeamChoice,
@@ -67,8 +57,7 @@
 			members: lobby?.membrosGanso || [],
 			countLabel: `${(lobby?.membrosGanso || []).length}/2`,
 			canJoin: Boolean(lobby?.podeEscolherGanso),
-			joinLabel: '+ Entrar',
-			hasBorderRight: false
+			joinLabel: '+ Entrar'
 		}
 	]);
 
@@ -81,25 +70,21 @@
 	function togglePlayerMenu(playerId: string) {
 		if (openMenuPlayerId === playerId) return closeMenu(false);
 		openMenuPlayerId = playerId;
-		queueMicrotask(() => {
-			menuContainerEl?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-		});
+		queueMicrotask(() =>
+			menuContainerEl?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+		);
 	}
 
 	function handleMenuKeyDown(e: KeyboardEvent) {
-		if (!menuContainerEl) return;
+		if (!menuContainerEl || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
 		const items = Array.from(
 			menuContainerEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
 		);
 		if (items.length === 0) return;
-
-		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-			e.preventDefault();
-			const idx = items.indexOf(document.activeElement as HTMLButtonElement);
-			const nextIdx =
-				e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length;
-			items[nextIdx]?.focus();
-		}
+		e.preventDefault();
+		const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+		const delta = e.key === 'ArrowDown' ? 1 : -1;
+		items[(idx + delta + items.length) % items.length]?.focus();
 	}
 
 	function triggerModeration(action: 'kick' | 'ban', membro: LobbyMember) {
@@ -112,12 +97,7 @@
 		const currentMenuId = openMenuPlayerId;
 		if (!currentMenuId) return;
 		const activeId: string = currentMenuId;
-
-		const allMembers = [
-			...(lobby?.membrosPato || []),
-			...(lobby?.membrosAleatorio || []),
-			...(lobby?.membrosGanso || [])
-		];
+		const allMembers = columns.flatMap((c) => c.members);
 		if (!allMembers.some((m: LobbyMember) => m.id === activeId)) {
 			openMenuPlayerId = null;
 			return;
@@ -232,19 +212,32 @@
 
 <section class="flex w-full flex-col gap-8" aria-label="Distribuição de Equipes">
 	<div class="grid grid-cols-1 md:grid-cols-3">
-		{#each columns as col (col.team)}
+		{#each columns as col, index (col.team)}
 			<section
-				class="flex flex-col gap-4 px-1 py-4 md:px-3 lg:px-6 {col.hasBorderRight
+				class="flex flex-col gap-4 px-1 py-4 md:px-3 lg:px-6 {index < 2
 					? 'border-b border-chalk-line/35 md:border-r md:border-b-0'
 					: ''}"
 			>
-				<header
-					class="chalk-regular flex items-baseline justify-between border-b-2 pb-2 {teamBorderClass(
-						col.team
-					)}"
-				>
-					<h2 class="font-sub text-2xl {teamTextClass(col.team)}">{col.title}</h2>
-					<span class="font-body text-base text-chalk-muted tabular-nums">{col.countLabel}</span>
+				<header class="flex flex-col gap-2">
+					<div class="flex min-h-11 items-center justify-between gap-2">
+						<h2 class="chalk-regular font-sub text-2xl {teamTextClass(col.team)}">{col.title}</h2>
+						{#if col.team === 'ALEATORIO'}
+							<ActionTip
+								text="Jogadores nesta coluna serão sorteados entre as equipes ao iniciar a partida."
+								label="Explicação da coluna Aleatório"
+							/>
+						{:else}
+							<span class="chalk-regular font-body text-base text-chalk-muted tabular-nums">
+								{col.countLabel}
+							</span>
+						{/if}
+					</div>
+					<div
+						class="chalk-regular -my-1 box-content h-0.5 w-full bg-clip-content py-1 {teamBgClass(
+							col.team
+						)}"
+						aria-hidden="true"
+					></div>
 				</header>
 
 				<ul class="flex flex-1 flex-col gap-2 md:min-h-24">

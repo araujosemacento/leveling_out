@@ -30,6 +30,7 @@ describe('Fundação UI Mobile-First e Orçamento de Contexto', () => {
 			'static/chalk.png',
 			'src/lib/components/ChalkFilters.svelte',
 			'src/lib/components/ChalkButton.svelte',
+			'src/lib/components/ChalkDoodleCanvas.svelte',
 			'src/lib/components/ActionTip.svelte',
 			'src/lib/components/ChalkInput.svelte',
 			'src/lib/components/ChalkboardModal.svelte',
@@ -98,6 +99,7 @@ describe('Fundação UI Mobile-First e Orçamento de Contexto', () => {
 		expect(modal).toContain('backdrop-blur');
 
 		const lobby = readFileSync(resolve(ROOT, 'src/lib/components/LobbyArena.svelte'), 'utf-8');
+		expect(lobby).toContain('<ActionTip');
 		expect(lobby).toContain('aria-haspopup="menu"');
 		expect(lobby).toContain('role="menu"');
 		expect(lobby).toContain('role="menuitem"');
@@ -207,5 +209,16 @@ describe('Fundação UI Mobile-First e Orçamento de Contexto', () => {
 		expect(roomPage).toContain("gameState?.fase === 'RODADA_PALPITE'");
 		expect(roomPage).toContain('VictoryArena');
 		expect(roomPage).not.toContain('Fase em reconstrução');
+
+		const doodleCanvas = readFileSync(
+			resolve(ROOT, 'src/lib/components/ChalkDoodleCanvas.svelte'),
+			'utf-8'
+		);
+		expect(doodleCanvas).toContain('createChalkPattern');
+		expect(doodleCanvas).toContain('requestAnimationFrame');
+		expect(doodleCanvas).toContain('prefers-reduced-motion');
+
+		const homePage = readFileSync(resolve(ROOT, 'src/routes/+page.svelte'), 'utf-8');
+		expect(homePage).toContain('<ChalkDoodleCanvas');
 	});
 });

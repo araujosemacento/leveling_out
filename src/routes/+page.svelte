@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ChalkButton from '$lib/components/ChalkButton.svelte';
+	import ChalkDoodleCanvas from '$lib/components/ChalkDoodleCanvas.svelte';
 	import ChalkInput from '$lib/components/ChalkInput.svelte';
 	import ChalkboardModal from '$lib/components/ChalkboardModal.svelte';
 	import { sanitizeRoomCode } from '$lib/engine/input/sanitize';
@@ -38,15 +39,20 @@
 	<title>Leveling Out</title>
 </svelte:head>
 
+<ChalkDoodleCanvas disabled={Boolean(alertaModal)} />
+
 <div
-	class="mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-center justify-center px-6 py-10"
+	class="pointer-events-none relative z-10 mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-center justify-center px-6 py-10 select-none"
 >
 	<h1 class="chalk-regular text-center font-title text-5xl leading-none text-chalk sm:text-7xl">
 		Leveling
 		<span class="-mt-0.5 block pl-16 text-3xl sm:mt-0 sm:pl-26 sm:text-5xl">out</span>
 	</h1>
 
-	<form onsubmit={handleRoomSubmit} class="mt-12 flex w-full max-w-md flex-col items-center gap-9">
+	<form
+		onsubmit={handleRoomSubmit}
+		class="pointer-events-auto mt-12 flex w-full max-w-md flex-col items-center gap-9"
+	>
 		<ChalkInput
 			id="room-code-input"
 			label="Código da Sala"
