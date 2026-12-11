@@ -35,7 +35,7 @@ Os "personagens" são papéis dinâmicos dentro das equipes **Pato** e **Ganso**
 
 ### Fluxo Completo de Gameplay
 
-![Fluxo de Gameplay](link)
+![Fluxo de Gameplay](https://github.com/user-attachments/assets/1f404a10-2c81-4695-82f2-50ff2b5dc1ac)
 
 O jogador entra pela **Tela Inicial**, informa seu **Apelido** e acessa o **Lobby** da sala (`/[sala]`). Definidas as duplas, uma disputa de Pedra, Papel e Tesoura (**Iniciativa**) decide quem começa. Em cada turno ocorrem a Escolha do **Espectro**, **Dica**, **Palpite** e **Revelação**, alternando equipes até a **Vitória / Derrota** (10 pontos) com a opção de partidas de revanche.
 
@@ -47,25 +47,25 @@ O **Leveling Out** adapta alguns padrões de programação de jogos, mas mantem 
 
 ### Máquina de Estados
 
-![Máquina de Estados](link)
+![Máquina de Estados](https://github.com/user-attachments/assets/4b64ae1b-4e53-477e-aa37-657e3d358e5f)
 
 O ciclo da partida segue uma máquina de estados controlada no servidor, impedindo ações fora de hora ou fora do papel ativo. A fase `INICIATIVA` tem subestados próprios (`ESCOLHA`, `CONTAGEM` e `RESULTADO`, reiniciando automaticamente em caso de `Empate`). Depois da `REVELACAO`, se nenhuma equipe alcançou 10 pontos, o jogo alterna o time e retorna pra `ESCOLHA_ESPECTRO`. Se uma equipe alcança 10 pontos ou mais, segue para `FIM_JOGO` com retorno opcional por `Revanche`. O navegador, única e exclusivamente, espelha o estado oficial recebido do servidor.
 
 ### Eventos e Padrão Observer
 
-![Eventos e Observer](link)
+![Eventos e Observer](https://github.com/user-attachments/assets/2e59c9a6-1e8b-4dce-a8e1-e497726e1344)
 
 Todas as ações dos jogadores (escolher equipe, iniciar, lance de iniciativa, votar ou confirmar espectro, enviar dica, mover palpite e revanche) entram em uma **fila de eventos** da sala e são processadas uma por vez em ordem. Quando a partida passa por uma atualização, o **Observador** notifica cada tela filtrando o que cada papel tem permissão para ver. Exemplo: Só o **Codificador** recebe a meta a ser atingida. O **Palpiteiro** e os outros jogadores recebem o estado com a meta ocultada. No navegador, a interface observa o motor local que espelha os dados recebidos do servidor e redesenha a tela sob demanda.
 
 ### Game Loop Adaptado
 
-![Game Loop Adaptado](link)
+![Game Loop Adaptado](https://github.com/user-attachments/assets/0dedf51d-e2d7-46e8-99ab-573e01feb455)
 
 O **Leveling Out** não simula física contínua nem colisões a cada frame. Então, dispensamos um laço de atualização: o servidor acorda sob demanda quando chega um evento de jogador e mantém só um **relógio de prazos** em memória, enquanto a interface só redesenha quando acontece alguma mudança de estado.
 
 ### Componentes
 
-![Entidades e Componentes](link)
+![Entidades e Componentes](https://github.com/user-attachments/assets/e22b1e5d-3a53-45c3-87b2-7b27aa9143c6)
 
 Seguimos uma composição que tem precedência para o **servidor**:
 - **Entidades no servidor :** `Sessão da Sala`, `Participantes` e `Disputas`.
@@ -79,7 +79,8 @@ Seguimos uma composição que tem precedência para o **servidor**:
 
 ### Gerenciamento de Salas
 
-![LobbyHub vs. Singleton](link)
+
+![LobbyHub vs. Singleton](https://github.com/user-attachments/assets/5004e021-42ac-42b7-a481-0884fe5c66f3)
 
 O gerenciador de salas compartilha com o padrão **Singleton** a ideia de existir um único ponto central no servidor em execução para localizar ou criar salas em memória pelo código. Só que, tentamos evitar problemas clássicos do Singleton:
 1. Não existe acesso global estático, porque gerenciador é criado na inicialização do servidor e entregue só às rotas (links/salas) que precisam dele.
