@@ -1,32 +1,17 @@
 # Diagramas de Arquitetura, Entidades e Componentes
 
-Este documento consolida a modelagem visual do jogo **Leveling Out**, unificando as representações gráficas de entidades, instanciações de domínio, composição por componentes e o fluxo distribuído do motor.
+Modelagem visual das entidades, dos 19 componentes atômicos e do fluxo distribuído de **Leveling Out**.
 
-Para as especificações textuais detalhadas de cada conceito, consulte:
+Consulte as especificações relacionadas:
 
-- [Especificação de Entidades do Jogo](../entidades/entidades.md)
-- [Catálogo de Componentes Atômicos](../componentes/componentes.md)
-- [SGDD Consolidado do Jogo](../sgdd/sgdd.md)
+- [Entidades do Jogo](../entidades/entidades.md)
+- [Catálogo de 19 Componentes Atômicos](../componentes/componentes.md)
+- [SGDD do Jogo](../sgdd/sgdd.md)
 - [Arquitetura Técnica do Motor](../agents/architecture.md)
 
 ---
 
-## 1. Visão Arquitetural: Entidades Abrangentes e Componentes Atômicos
-
-A modelagem de _Leveling Out_ adota o princípio de **Composição por Componentes**:
-
-1. **Entidades Amplas e Polimórficas:** As 5 entidades conceituais cobrem todo o domínio da aplicação. Elas não contêm regras hardcoded de mecânicas; sua especialização emerge de sua instanciação e dos componentes acoplados.
-2. **Componentes Atômicos:** Os 19 componentes são imperativamente atômicos e de propósito único, sendo os reais responsáveis por conferir capacidades e comportamentos a uma entidade.
-3. **Distribuição em Grid:** Para otimizar a visualização em telas convencionais e evitar diagramas excessivamente horizontais, as representações são organizadas em um grid semântico de três camadas:
-   - _Coordenação e Presença Social_ (Participante e Sessão)
-   - _Mecânicas de Jogo e Interação_ (Artefato e Disputa)
-   - _Resultados e Evolução_ (Placar)
-
----
-
-## 2. Diagrama de Entidades e Instanciações de Domínio
-
-O diagrama a seguir ilustra como as **5 Grandes Entidades Conceituais** se ramificam em papéis e instâncias concretas no ciclo de vida do jogo:
+## 1. Entidades e Instanciações de Domínio
 
 ```mermaid
 flowchart TB
@@ -34,7 +19,7 @@ flowchart TB
         direction LR
         subgraph SubE1 ["EntidadeParticipante"]
             direction TB
-            E1["<b>EntidadeParticipante</b><br><i>ParticipantEntity</i>"]
+            E1["<b>EntidadeParticipante</b>"]
             P1["Jogador Individual"]
             P2["Equipe Coletiva"]
             E1 -->|Instanciação| P1
@@ -43,9 +28,9 @@ flowchart TB
 
         subgraph SubE2 ["EntidadeSessao"]
             direction TB
-            E2["<b>EntidadeSessao</b><br><i>SessionEntity</i>"]
-            S1["Sala Global da Partida"]
-            S2["Rodada Ativa"]
+            E2["<b>EntidadeSessao</b>"]
+            S1["SalaEstado"]
+            S2["RodadaAtiva"]
             E2 -->|Instanciação| S1
             E2 -->|Instanciação| S2
         end
@@ -55,9 +40,9 @@ flowchart TB
         direction LR
         subgraph SubE3 ["EntidadeArtefato"]
             direction TB
-            E3["<b>EntidadeArtefato</b><br><i>ArtifactEntity</i>"]
-            A1["Tubo de Ensaio"]
-            A2["Marcador Analógico"]
+            E3["<b>EntidadeArtefato</b>"]
+            A1["Balança de Pesos"]
+            A2["Calibração de Peso"]
             A3["Carta de Espectro"]
             E3 -->|Instanciação| A1
             E3 -->|Instanciação| A2
@@ -66,9 +51,9 @@ flowchart TB
 
         subgraph SubE4 ["EntidadeDisputa"]
             direction TB
-            E4["<b>EntidadeDisputa</b><br><i>ContestEntity</i>"]
-            D1["Minijogo PPT"]
-            D2["Revelação de Proximidade"]
+            E4["<b>EntidadeDisputa</b>"]
+            D1["Disputa PPT"]
+            D2["Julgamento de Proximidade"]
             E4 -->|Instanciação| D1
             E4 -->|Instanciação| D2
         end
@@ -78,7 +63,7 @@ flowchart TB
         direction LR
         subgraph SubE5 ["EntidadePlacar"]
             direction TB
-            E5["<b>EntidadePlacar</b><br><i>ScoreboardEntity</i>"]
+            E5["<b>EntidadePlacar</b>"]
             M1["Corrida de Pontuação"]
             M2["Métricas de Sintonia"]
             E5 -->|Instanciação| M1
@@ -91,9 +76,7 @@ flowchart TB
 
 ---
 
-## 3. Diagrama de Composição: Entidades $\times$ Componentes Atômicos
-
-O diagrama abaixo detalha a associação direta entre cada entidade conceitual e os componentes atômicos que definem suas capacidades:
+## 2. Composição: Entidades $\times$ 19 Componentes Atômicos
 
 ```mermaid
 flowchart TB
@@ -123,7 +106,7 @@ flowchart TB
         subgraph SubE3 ["EntidadeArtefato"]
             direction TB
             EA["<b>EntidadeArtefato</b>"]
-            EA --- C_Nivel["NivelLiquidoComponent"]
+            EA --- C_Area["AreaPesoComponent"]
             EA --- C_Sigilo["SigiloMetaComponent"]
             EA --- C_Arrasto["ArrastoAnalogicoComponent"]
             EA --- C_Polos["PolosSemanticosComponent"]
@@ -155,69 +138,63 @@ flowchart TB
 
 ---
 
-## 4. Diagrama de Sequência do Game Loop Distribuído
-
-O diagrama a seguir detalha a cadência temporal do Game Loop de _Leveling Out_ em um sistema distribuído autoritativo em tempo real, demonstrando a interação cronológica entre o Jogador, o motor cliente (`GameEngine`) e o servidor Go nativo:
+## 3. Sequência do Ciclo Distribuído
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Player as Jogador (Cliente)
-    participant ClientEngine as Client Engine (Input / Reconciliação / Render)
-    participant ServerEngine as Servidor Go Nativo (Update Autoritativo / RoomActor)
+    participant ClientEngine as Client Engine (Input / Sync / Render)
+    participant ServerEngine as Servidor Go (RoomActor / Memória)
 
     Note over Player,ClientEngine: Fase 1: Input (Cliente)
-    Player->>ClientEngine: Interação (Arrasto Slider / Digitação Dica / Lance PPT)
-    ClientEngine->>ClientEngine: Sanitização Defensiva Local
-    ClientEngine->>ServerEngine: Envio de Comando Tipado (WebSocket Full-Duplex)
+    Player->>ClientEngine: Ação (Desenho/Arrasto na Balança, Dica, Lance PPT)
+    ClientEngine->>ClientEngine: Sanitização Local e Cálculo de Área
+    ClientEngine->>ServerEngine: Comando Tipado (WebSocket Full-Duplex)
 
     Note over ServerEngine: Fase 2: Update Autoritativo (Servidor)
-    ServerEngine->>ServerEngine: Validação de Regras de Integridade no RoomActor
-    ServerEngine->>ServerEngine: Sorteio de Segredos / Resolução de Confrontos / Cálculo de Proximidade
-    ServerEngine->>ServerEngine: Atualização do Estado das Entidades em Memória
-    ServerEngine-->>ClientEngine: Broadcast de Snapshot Projetado Zero Trust (WebSocket)
+    ServerEngine->>ServerEngine: Validação na Fila inbox do RoomActor
+    ServerEngine->>ServerEngine: Sorteio, Arbitragem PPT ou Pontuação por Área
+    ServerEngine->>ServerEngine: Atualização das Entidades em Memória
+    ServerEngine-->>ClientEngine: Broadcast de Snapshot Projetado (Zero Trust)
 
-    Note over ClientEngine,Player: Fase 3: Sincronização & Render (Cliente)
-    ClientEngine->>ClientEngine: Reconciliação da Máquina de Estados Local (gameReducer)
-    ClientEngine->>Player: Projeção Visual Reativa UI = f(State) em Svelte 5
+    Note over ClientEngine,Player: Fase 3: Sincronização e Render (Cliente)
+    ClientEngine->>ClientEngine: Reconciliação Local (gameReducer)
+    ClientEngine->>Player: Projeção Visual UI = f(State) em Svelte 5
 ```
-
-> Para a especificação detalhada da implementação de cada fase, controladores POO e regras de Zero Trust, consulte [Arquitetura Técnica do Motor](../agents/architecture.md).
 
 ---
 
-## 5. Diagrama de Topologia de Fluxo no Sistema Distribuído
-
-A operação dos módulos e subsistemas obedece à separação estrita de responsabilidades entre cliente e servidor:
+## 4. Topologia de Fluxo
 
 ```mermaid
 flowchart LR
     subgraph Cliente_Input ["Front-end: Input"]
         direction TB
-        I1["Gesto do Jogador / Teclado"]
-        I2["Sanitização Defensiva (sanitize.ts)"]
-        I3["Fábrica de Intenções (intent-factory.ts)"]
+        I1["Desenho Giz / Toque / Teclado"]
+        I2["Sanitização (sanitize.ts)"]
+        I3["Intenções (intent-factory.ts)"]
         I1 --> I2 --> I3
     end
 
-    subgraph Servidor_Update ["Back-end Go Nativo: Update (Actor Pattern)"]
+    subgraph Servidor_Update ["Back-end Go: Update (RoomActor)"]
         direction TB
-        U1["Recebe Comando via WebSocket"]
-        U2["Processamento no Inbox do RoomActor"]
-        U3["Cálculo de Margem & Sorteio Seguro"]
-        U4["Atualização de Entidades em Memória"]
+        U1["Recepção WebSocket"]
+        U2["Inbox Serializada do RoomActor"]
+        U3["Área / Proximidade / Sorteio"]
+        U4["Atualização em Memória"]
         U1 --> U2 --> U3 --> U4
     end
 
-    subgraph Cliente_SyncRender ["Front-end: Sync & Render"]
+    subgraph Cliente_SyncRender ["Front-end: Sync e Render"]
         direction TB
-        S1["Conexão WebSocket (GameSocket)"]
-        S2["Reducer Determinístico (state-machine.ts)"]
+        S1["GameSocket (WebSocket)"]
+        S2["Reducer (state-machine.ts)"]
         S3["Projeções Puras (projections.ts)"]
-        S4["Componentes Svelte 5 (UI reativa)"]
+        S4["Componentes Svelte 5 (Balança em Giz)"]
         S1 --> S2 --> S3 --> S4
     end
 
-    I3 -->|Despacho WebSocket Full-Duplex| U1
-    U4 -->|Streaming e Snapshots via WebSocket| S1
+    I3 -->|Comandos WebSocket| U1
+    U4 -->|Snapshots SYNC e SLIDER_STREAM| S1
 ```

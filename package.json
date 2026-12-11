@@ -14,17 +14,13 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"sandbox": "bun run scripts/start-sandbox.ts",
-		"badges": "bun run scripts/generate-badges.ts",
 		"check:context": "bun run scripts/check-context-budget.ts",
 		"check:constraints": "bun run scripts/check-constraints.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@iconify-json/emojione-monotone": "^1.2.1",
 		"@iconify-json/game-icons": "^1.2.4",
 		"@iconify-json/lucide": "^1.2.136",
-		"@iconify-json/mingcute": "^1.2.8",
-		"@iconify-json/thesvg": "^1.2.10",
 		"@sveltejs/adapter-static": "^3.0.10",
 		"@sveltejs/kit": "^2.63.0",
 		"@sveltejs/vite-plugin-svelte": "^7.1.2",

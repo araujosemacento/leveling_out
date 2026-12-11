@@ -1,52 +1,38 @@
-# Diretrizes de Arquitetura: Leveling Out (Sistema Distribuído & Composição por Componentes)
+# Diretrizes de Arquitetura: Leveling Out (Sistema Distribuído e Composição por Componentes)
 
-## 1. Foco Exclusivo no Jogo Leveling Out (Zero Portfólio)
+## 1. Foco Exclusivo no Jogo Leveling Out
 
-- O projeto não é um portfólio nem hospeda múltiplos sketches. É única e exclusivamente a aplicação do jogo multiplayer **Leveling Out**.
-- Toda a estrutura de rotas, componentes e módulos atende unicamente ao ciclo de jogo de Leveling Out (lobby, sala, disputa PPT, core loop com tubo e slider, revelação e vitória).
-- O p5.js e os runners isolados em iframe foram expressamente descontinuados e removidos.
+- O repositório atende exclusivamente à aplicação multiplayer **Leveling Out** (tela inicial, lobby, disputa PPT, escolha de espectro, dica, palpite na balança em giz, revelação e vitória com revanche).
 
-## 2. A Diretriz Quintessencial: O Game Loop como Sistema Distribuído
+## 2. Game Loop Distribuído: Input -> Update -> Sync e Render
 
-A aplicação opera sob o desacoplamento de um sistema distribuído em tempo real:
+1. **Input (Cliente):** Captura desenho em canvas (`ScaleDrawCanvas.svelte`), arrasto vertical da rocha, teclado (`role="slider"`), cliques e digitação. Aplica sanitização defensiva (`src/lib/engine/input/sanitize.ts`) e despacha intenções (`intent-factory.ts`) via WebSocket (`GameSocket`).
+2. **Update (Servidor Go em Memória):** O `RoomActor` (`backend/internal/actor/`) executa em goroutine por sala com canal `inbox`. Valida regras, gera `meta_oculta` via `crypto/rand` (`secret_target.go`), calcula área da pedra (`rock_area.go`), arbitra PPT (`ppt_arbiter.go`) e computa pontuação (`proximity.go`).
+3. **Sync (Cliente):** A máquina de estados (`src/lib/engine/update/state-machine.ts`) não arbitra regras locais; apenas reconcilia snapshots `SYNC` e streaming `SLIDER_STREAM` enviados pelo servidor.
+4. **Render (Cliente):** Projeções puras ($UI = f(State)$ em `projections.ts`) alimentam componentes Svelte 5 (`$state`, `$derived`, `$props`), ocultando `meta_oculta` até `REVELACAO` ou `FIM_JOGO`.
 
-1. **Input (Cliente / Front-end):** Captura interações de toque, gestos de arrasto e digitação. Aplica sanitização defensiva local (`sanitize.ts`) e despacha intenções tipadas (`intent-factory.ts`) para o servidor através da camada de rede WebSocket (`GameSocket`). Nenhum input altera o estado de pontuação diretamente.
-2. **Update (Servidor Autoritário / Go Nativo Actor Pattern):** O servidor detém a soberania absoluta das mutações de estado em memória volátil (`RoomActor`). Valida regras de integridade, gera a `meta_oculta` secreta (`secret_target.go`), resolve o minijogo de iniciativa (`ppt_arbiter.go`) e computa o placar por tolerância de proximidade (`proximity.go`).
-3. **Sincronização & Reconciliação (Cliente / Front-end):** A máquina de estados cliente (`GameEngine` / `state-machine.ts`) **não toma decisões autônomas de regras**. As atualizações locais ocorrem única e exclusivamente para sincronizar e reconciliar as mudanças ocorridas no servidor entre todos os jogadores através de envelopes WebSocket (`SYNC`, `SLIDER_STREAM`).
-4. **Render (Cliente / Front-end):** A casca em Svelte 5 (`$state`, `$derived`, `$props`) e CSS projeta passivamente o estado atual ($UI = f(State)$ via `projections.ts`). As animações e transições reagem a deltas de estado sem interferir na lógica da partida.
+## 3. Entidades e Componentes
 
-## 3. Diretriz de Entidades e Componentes (Composição e Atomicidade)
+1. **Entidades Abrangentes:** `EntidadeParticipante`, `EntidadeSessao`, `EntidadeArtefato`, `EntidadeDisputa` e `EntidadePlacar` agregam papéis amplos especificados na instanciação.
+2. **Componentes Atômicos:** Os 19 componentes encapsulam dados ou comportamentos específicos (`AreaPesoComponent`, `SigiloMetaComponent`, `RegraProximidadeComponent`, `ArbitroPptComponent`, etc.).
 
-Para aproximar a arquitetura das convenções de engines profissionais (como Godot e Unity):
+## 4. Segurança (Zero Trust) e Tipagem
 
-1. **Entidades com Papéis Abrangentes:** Quanto mais papéis uma entidade puder conceitualmente abranger, melhor. A entidade atua como um agregador conceitual amplo (`Participante`, `Sessao`, `Artefato`, `Disputa`, `Placar`), especificando-se no momento da nomeação/instanciação (ex.: a entidade Participante é instanciada ora como Jogador, ora como Equipe).
-2. **Componentes Imperativamente Atômicos:** Os componentes são estrita e obrigatoriamente atômicos e de uso específico. Cada componente encapsula um conjunto coeso de dados ou uma rotina pontual de comportamento (ex.: `ArrastoAnalogicoComponent`, `SigiloMetaComponent`, `RegraProximidadeComponent`). São os componentes que verdadeiramente modelam e conferem capacidades a uma entidade.
+- **Autoritarismo do Servidor:** O cliente envia apenas comandos WS (`ESCOLHER_EQUIPE`, `INICIAR_PARTIDA`, `EXPULSAR_JOGADOR`, `BANIR_JOGADOR`, `DESFAZER_PARTIDA`, `LANCE_PPT`, `PRE_SELECIONAR_ESPECTRO`, `VOTAR_ESPECTRO`, `ESCOLHER_ESPECTRO`, `SUBMETER_DICA`, `SLIDER_MOVER`, `CONFIRMAR_PALPITE`, `REVANCHE`).
+- **Sanitização Defensiva:** Dicas até 60 caracteres sem HTML, apelidos até 20 caracteres, palpite no intervalo `[0, 100]` e `sanitizeScaleDesenho` até `12288` bytes.
+- **TypeScript Nativo:** Toda lógica e testes são estritamente tipados em `.ts` com ações em uniões discriminadas.
 
-## 4. Pilares de Segurança do Front-end (Zero Trust & Autoritarismo de Estado)
+## 5. Composição no Cliente
 
-Alinhado ao documento `backend/CONTRACT.md`:
+- **Componentes Pontuais (`<= 300` linhas):** Arenas e elementos visuais em `src/lib/components/` mantêm responsabilidade única e encaixe zero-CLS.
+- **Controladores Especializados:** `SliderDragController` (`slider-controller.ts`), `GameSocket` (`game-socket.ts`) e `haptics.ts` isolam arrasto tátil, rede e vibração.
 
-- **Autoritarismo do Servidor:** O front-end nunca arbitra pontuações, vencedores de turnos ou do jogo. O cliente transmite apenas _intenções_ via WebSocket (`SUBMIT_GUESS`, `SUBMIT_CLUE`, `SUBMIT_PPT_MOVE`, `KICK_PLAYER`). A verdade autoritativa reside na goroutine de estado da sala (`RoomActor`).
-- **Governança do Lobby e Moderação Soberana:** A expulsão de participantes indesejados é prerrogativa exclusiva do anfitrião (`host_id`) e validada com Zero Trust no backend. O front-end nunca remove participantes localmente por conta própria; despacha a intenção e aguarda a reconciliação autoritativa do evento `KICKADO` e `SYNC`.
-- **Sanitização Defensiva (Defense in Depth):** Sanitização prévia no cliente: limite de 60 caracteres em dicas sem HTML, 20 caracteres em apelidos e palpites restritos a inteiros em $[0, 100]$.
-- **Sigilo Absoluto da Meta Oculta:** O front-end nunca guarda ou infere a `meta_oculta` antes da fase `RODADA_REVELACAO` emitida pelo servidor.
-- **TypeScript como Padrão de Engenharia:** Todo o motor, controladores, modelos e testes devem ser estritamente tipados em TypeScript (`.ts`), com ações modeladas por uniões discriminadas.
+## 6. Estilo Visual: Quadro Negro e Giz
 
-## 5. Padrão de Composição (POO) em Controladores de Interface
+- Superfície única `#1c1c1c` com giz `#ffffff` (`src/routes/layout.css`), fontes `Playpen Sans`, `Yusei Magic`, `Sniglet` e `Fira Code`, filtros SVG em `ChalkFilters.svelte` (`#chalk-regular`, `#chalk-thin`) e partículas CSS de poeira de giz com suporte a `prefers-reduced-motion`.
 
-- **Componentes Pontuais:** Cada componente Svelte deve focar em uma tarefa visual específica (ex.: renderizar a escala do tubo de ensaio, exibir o placar, capturar o texto da dica).
-- **Composição sobre Herança:** Rotinas operacionais complexas (cálculo de arrasto tátil no slider, cronômetro de rodada, sincronização WebSocket) devem ser desacopladas em classes composíveis (POO) em TypeScript (`SliderDragController`, `RoundTimer`, `GameSocket`).
-- Os componentes Svelte instanciam esses controladores por composição, mantendo as tags `<script>` limpas e declarativas.
+## 7. Servidor Go em Memória e WebSockets
 
-## 6. Estilo, Identidade Visual e Animações
-
-- **Paleta Oficial:** Light e Dark extrapoladas a partir das matrizes base em `src/routes/layout.css` mapeadas pelo `@theme`.
-- **Tipografia:** Bagel Fat One e Capriola (Estilizadas), SN Pro e Mona Sans (Utilitárias), Fira Code (Monospace).
-- **Animações:** Utilizar primariamente Svelte Motion/Transitions (`spring`, `tweened`, `fade`), Web Animations API (Motion) e SVG procedural reativo com CSS para fluídos e menisco. GSAP pode ser empregado para timelines coreografadas de revelação.
-
-## 7. Backend em Tempo Real: Servidor Go Nativo em Memória (Actor Pattern & WebSockets)
-
-- **Motor de Backend:** Servidor autônomo em Go nativo (`net/http` e `gorilla/websocket`), com consumo ínfimo de memória (~10-20 MB de RAM) e zero I/O de disco.
-- **Actor Pattern:** Cada sala de jogo é uma goroutine independente (`RoomActor`) consumindo um canal sequencial de mensagens (`inbox chan RoomMessage`), eliminando contention de concorrência e deadlocks sem locks globais de longa duração.
-- **WebSockets Full-Duplex:** Comunicação bidirecional contínua de baixa latência em `/ws/salas/{codigo}`, unificando eventos de ciclo de vida e streaming de alta frequência (60 FPS via `requestAnimationFrame`) do slider analógico.
-- **Efemeridade e Privacidade:** Autenticação Zero Trust no handshake HTTP de upgrade (101 Switching Protocols) via query parameters (`sessionToken`, `playerId`). Salas inativas são automaticamente purgadas da memória após 15 minutos sem conexões ativas.
+- **Engine em RAM:** Servidor Go sem I/O de disco nem banco relacional (`CGO_ENABLED=0`).
+- **WebSockets Full-Duplex:** Endpoint `/ws/salas/{codigo}` com `github.com/coder/websocket`, envio contínuo throttled por `requestAnimationFrame` (30 a 60 Hz) e escrita assíncrona em `ClientConn`.
+- **Ciclo de Vida das Salas:** `LobbyHub` (`backend/internal/hub/lobby_hub.go`) varre e remove salas inativas após 30 minutos (`LimiteInatividadeSalas = 30 * time.Minute`).

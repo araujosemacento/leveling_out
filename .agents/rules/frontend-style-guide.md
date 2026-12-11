@@ -1,75 +1,32 @@
 # Diretrizes Estritas de Front-end e Estilo Visual
 
-## 1. Identidade Visual e Paleta de Cores (Light & Dark)
+## 1. Superfície Única em Quadro Negro e Giz (`src/routes/layout.css`)
 
-O projeto baseia sua paleta em valores calibrados para contraste, acessibilidade e harmonia:
+Não há alternância Light/Dark (`data-theme` e prefixo Tailwind `dark:` são proibidos). O tema único usa `color-scheme: dark`:
 
-### Tema Light (Padrão)
+- **Fundo e Camadas:** `--bg-board: #1c1c1c`, `--bg-board-elevated: #242424`, `--bg-board-overlay: rgba(12, 12, 12, 0.58)`.
+- **Giz e Contraste:** `--chalk: #ffffff`, `--chalk-muted: rgba(255, 255, 255, 0.68)`, `--chalk-faint: rgba(255, 255, 255, 0.4)`, `--chalk-line: rgba(255, 255, 255, 0.82)`, `--chalk-danger: #fca5a5`.
+- **Zonas e Equipes:** `--zone-bullseye: #e9c46a`, `--zone-close: #84c79a`, `--zone-near: #7db4e0`, `--team-pato: #7cc6d6`, `--team-ganso: #e6b89c`.
+- **Alvos Táteis:** `--touch-target-min: 2.75rem` (`>= 44px`).
 
-- **Base:** `--text: #271602`, `--background: #faf4eb`, `--primary: #e2931d`, `--secondary: #e5988b`, `--tertiary: #4bf762`, `--accent: #4c2bb1`
-- **Superfícies:** `--bg-base: #faf4eb`, `--bg-surface: #ffffff`, `--bg-surface-soft: #f4ece0`, `--bg-surface-elevated: #ede2d3`
-- **Bordas:** `--border-subtle: #e5d7c4`, `--border-medium: #d4c0a5`, `--border-strong: #271602`, `--border-accent: #4c2bb1`
-- **Textos:** `--text-primary: #271602`, `--text-muted: #6e563d`, `--text-subtle: #988066`, `--text-on-accent: #ffffff`
-- **Ações:** `--primary-hover: #cc7e12`, `--secondary-hover: #db8576`, `--tertiary-hover: #37df4e`, `--accent-hover: #3c2091`
+## 2. Tipografia Oficial
 
-### Tema Dark
+- **`Playpen Sans` (`--font-title` / `font-title`):** Título principal, títulos de modais e código da sala.
+- **`Yusei Magic` (`--font-sub` / `font-sub`):** Subtítulos de seções/colunas e botões de ação em giz.
+- **`Sniglet` (`--font-body` / `font-body`):** Textos corridos, placeholders, inputs, listas de jogadores, dicas e status.
+- **`Fira Code` (`--font-code` / `font-code`):** Apoio monospace técnico quando aplicável.
 
-- **Base:** `--text: #fdecd8`, `--background: #140e05`, `--primary: #e2931d`, `--secondary: #f06449`, `--tertiary: #08b41f`, `--accent: #704ed4`
-- **Superfícies:** `--bg-base: #140e05`, `--bg-surface: #1e1509`, `--bg-surface-soft: #291e10`, `--bg-surface-elevated: #352717`
-- **Bordas:** `--border-subtle: #3a2b19`, `--border-medium: #4e3a24`, `--border-strong: #fdecd8`, `--border-accent: #704ed4`
-- **Textos:** `--text-primary: #fdecd8`, `--text-muted: #cbb49c`, `--text-subtle: #8e7a63`, `--text-on-accent: #ffffff`, `--text-on-secondary: #140e05`
-- **Ações:** `--primary-hover: #f0a32d`, `--secondary-hover: #f37d65`, `--secondary-soft: #381914`, `--tertiary-hover: #12cc2b`, `--accent-hover: #8666e8`
+## 3. Padrões de Interação, Filtros e Orçamento
 
-## 2. Taxonomia Tipográfica Oficial
-
-1. **Aplicações Estilizadas (Identidade Bubbly & Friendly):**
-   - **Bagel Fat One (`.font-display`):** Título principal, Title Card do jogo, vitórias e momentos de alto impacto onde o apelo visual sobrepõe a densidade de leitura.
-   - **Capriola (`.font-subheading`):** Subtítulos, objetos de transição entre introdução e blocos informativos.
-2. **Aplicações Utilitárias (Legibilidade, Concentração e Leitura Rápida):**
-   - **SN Pro (`.font-util-heading`):** Títulos utilitários, alertas pontuais, cabeçalhos de regras e conteúdos que o usuário precisa bater o olho e assimilar de relance.
-   - **Mona Sans (`.font-util-body`):** Textos corridos, explicações conceituais de espectro, regras do jogo e métricas.
-3. **Monospace:**
-   - **Fira Code (`.font-code`):** Exclusiva para códigos de sala (`roomCode`).
-
-## 3. Diretrizes de Componentes, Padrão Soft UI e Utilitários Tailwind
-
-1. **Padrão Canônico de Ações: Soft UI (Neumorfismo):**
-   - O padrão canônico e obrigatório para botões de ação e submissão na interface é o **Soft UI** (Neumorfismo tátil), implementado pela classe `.btn-soft-elevated` em `src/routes/layout.css`.
-   - **Formato:** Pílula contínua (`rounded-full`) e tipografia utilitária `SN Pro` (`font-util-heading`).
-   - **Superfície e Relevo:** Fundo integrado à base (`var(--bg-base)`), com efeito de relevo extrudado por sombras opostas de luz e sombra (`var(--shadow-neumorph-light)` e `var(--shadow-neumorph-dark)`). Nos estados pressionado (`:active`) e desativado (`:disabled`), assume aspecto rebaixado/afundado na superfície com sombras internas (`inset`).
-
-2. **Exceção Deliberada de Design: Cartas de Espectro:**
-   - As **Cartas de Espectro** (`SpectrumCard.svelte`) constituem uma exceção consciente e deliberada ao Soft UI e à regra de não usar cards genéricos.
-   - Foram intencionalmente desenhadas com cantos retos e afiados (`rounded-none`), moldura interna e cantoneiras geométricas em SVG especificamente para evocar a materialidade, rigidez e tangibilidade de cartas físicas colecionáveis de um jogo de mesa real.
-   - Todos os demais botões da mesma tela (como o botão "Confirmar Carta" em `SpectrumArena.svelte`) continuam seguindo obrigatoriamente o padrão Soft UI (`.btn-soft-elevated`).
-
-3. **Posicionamento de Ícones em Botões de Formulário:**
-   - Em botões de formulário e ações de submissão/criação, o ícone deve ser posicionado estritamente à direita do texto (ex.: `<span>Rótulo</span> <Icon ... />`), com transição sutil no hover (`group-hover:translate-x-0.5` ou `group-hover:scale-110`).
-
-4. **Integração das Classes Tailwind com Variáveis de Tema:**
-   - Utilizar as classes utilitárias do Tailwind CSS v4 configuradas no bloco `@theme` (`bg-primary`, `bg-accent`, `bg-bg-surface`, `bg-bg-surface-soft`, `border-border-subtle`, `text-text-primary`, `text-text-muted`, etc.).
-   - Evitar hardcoding de cores hexadecimais literais quando houver token semântico mapeado.
+1. **Botões em Giz sem Caixa:** Ações usam `ChalkButton` / `.chalk-action` com sublinhado animado da esquerda para a direita no hover/focus e micropartículas CSS (`chalk-dust-fall`), sem fundos preenchidos nem bordas flutuantes.
+2. **Filtros SVG de Giz:** `#chalk-regular` e `#chalk-thin` estão definidos em `src/lib/components/ChalkFilters.svelte` (montado em `src/routes/+layout.svelte` e `tests/sandbox/SandboxApp.svelte`). Nunca aplicar sobre `<body>`, `<canvas>`, elementos em rotação contínua ou textos pequenos (`text-xs`/`text-sm`).
+3. **Mobile-First e Zero-CLS:** Base para `360px` (`min-h-dvh`, `overflow-x: clip`, alvos `>= 44px`), contadores `tabular-nums`, cursor `static/chalk.png` no desktop e respeito estrito a `@media (prefers-reduced-motion: reduce)`.
+4. **Tetos Estritos (`CONSTRAINTS.md`):** Componentes `<= 300` linhas, rotas Svelte `<= 350` linhas e bundle estático `<= 95 KB` gzip (`Bun.gzipSync`).
 
 ## 4. Proibições Estritas de Front-end
 
-Neste repositório, é **expressamente proibido** incluir no front-end:
-
-1. **Emojis:**
-   - Nenhuma utilização de emojis em títulos, botões, feedbacks, status ou canvas.
-   - Utilizar apenas tipografia limpa e vetores SVG funcionais.
-
-2. **Cards:**
-   - Não utilizar elementos genéricos com estilo de "card" (contêineres flutuantes decorativos, caixas de card padronizadas ou designs baseados em cartões). Exceção canônica única: Cartas de Espectro (`SpectrumCard.svelte`), desenhadas com cantos retos para emular cartas físicas reais.
-
-3. **Travessões (–, —) e suas variações:**
-   - Proibido o uso de travessões (en-dash `–`, em-dash `—`) ou hífen como separador de títulos e textos de interface. Utilizar dois-pontos (`:`), barras (`/`), ou reescrever a frase de forma fluida.
-
-4. **Bullet Points e Indicadores Circulares:**
-   - Proibido o uso de caracteres de ponto ou marcadores como "●", "○", "•", "▪", "✓".
-   - Proibido o uso de elementos visuais circulares decorativos (como spans com classes `rounded-full`, a exemplo de pontos de status ou pings de presença).
-
----
-
-### Exceção Única
-
-Qualquer um dos elementos proibidos acima só poderá ser adicionado se houver uma instrução **explícita e direta** no prompt do usuário solicitando especificamente tal elemento.
+1. **Emojis:** Proibido em títulos, botões, feedbacks, status ou canvas.
+2. **Cards Genéricos:** Sem contêineres decorativos em formato de cartão flutuante ou caixas preenchidas (salvo a moldura pontual `.chalkboard-frame` em modais bloqueantes).
+3. **Travessões (`–`, `—`) e separadores com hífen:** Usar dois-pontos (`:`), barras (`/`) ou pontuação direta.
+4. **Bullets e Indicadores Circulares:** Proibido usar `●`, `○`, `•`, `▪`, `✓` ou círculos decorativos (`rounded-full` em pings/status).
+5. **Resíduos Legados Banidos:** Proibido reintroduzir `$lib/glass`, `.btn-soft-elevated`, `data-theme`, `dark:`, `Bagel Fat One`, `Capriola`, `SN Pro` ou `Mona Sans`.

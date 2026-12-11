@@ -2,7 +2,7 @@
 
 Hub canônico de regras e navegação para o jogo multiplayer **Leveling Out**.
 
-Guias em `docs/`: [Game Design](docs/agents/game-design.md) / [Arquitetura](docs/agents/architecture.md) / [Estilo Visual](docs/agents/style-guide.md) / [Roadmap](docs/agents/roadmap.md) / [ADR-001](docs/decisions/ADR-001-redesign-quadro-negro-mobile-first.md) / [ADR-002](docs/decisions/ADR-002-desacoplamento-limpeza-ui-motor.md) / [Handoff UI](docs/handoffs/chalk-ui-iteration.md) / [SGDD](docs/sgdd/sgdd.md) / [Entidades](docs/entidades/entidades.md) / [Componentes](docs/componentes/componentes.md) / [Diagramas](docs/diagramas/diagramas.md).
+Guias em `docs/`: [Game Design](docs/agents/game-design.md) / [Arquitetura](docs/agents/architecture.md) / [Estilo Visual](docs/agents/style-guide.md) / [Roadmap](docs/agents/roadmap.md) / [ADR-001](docs/decisions/ADR-001-redesign-quadro-negro-mobile-first.md) / [ADR-002](docs/decisions/ADR-002-desacoplamento-limpeza-ui-motor.md) / [SGDD](docs/sgdd/sgdd.md) / [Entidades](docs/entidades/entidades.md) / [Componentes](docs/componentes/componentes.md) / [Diagramas](docs/diagramas/diagramas.md).
 
 ---
 
@@ -54,7 +54,7 @@ Catalogação completa em [docs/agents/architecture.md](docs/agents/architecture
 | **Servidor Go**     | `backend/internal/` (`actor/`, `entities/`, `components/`)    | Goroutines por sala, Zero Trust e segredo em RAM.        |
 | **Rede WebSocket**  | `backend/internal/protocol/` e `src/lib/network/`             | Protocolo full-duplex (`GameSocket`) e reconexão.        |
 | **Dispositivo**     | `src/lib/config/device.ts`                                    | Persistência resiliente de `device_id`.                  |
-| **ADRs e Handoffs** | `docs/decisions/` e `docs/handoffs/`                          | Decisões arquiteturais e retomada de sessão.             |
+| **ADRs**            | `docs/decisions/`                                             | Decisões arquiteturais (`ADR-001`, `ADR-002`).           |
 | **Regras**          | `CONSTRAINTS.md`, `docs/agents/`, `.agents/rules/`            | Limites numéricos, estilo e Ponytail.                    |
 
 ---
@@ -85,5 +85,5 @@ Histórico das Fases 1 a 3 em [docs/agents/roadmap.md](docs/agents/roadmap.md).
 
 - [x] Limpeza do design legado (`src/lib/glass/`, Soft UI, Light/Dark e arenas antigas) preservando motor e backend (`ADR-001`, `ADR-002`).
 - [x] Fundação CSS mobile-first, `CONSTRAINTS.md` (orçamento gzip `<= 95 KB`) e ADRs registrados.
-- [x] Implementação visual dos mockups Figma de `Início`, `Modais` e `Lobby` (`docs/handoffs/chalk-ui-iteration.md`).
+- [x] Implementação visual dos mockups Figma de `Início`, `Modais` e `Lobby`.
 - [x] Implementação completa das arenas pós-lobby em quadro negro e giz (`PPT`, `Espectro`, `Dica`, `Palpite` com balança/pedra e desenho em giz com gravidade, `Revelação` e `Vitória` com revanche), estabilidade zero-CLS e texturas de giz.
