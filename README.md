@@ -1,87 +1,102 @@
 # Leveling Out
 
-> Party game multiplayer de dedução, empatia e sintonia social. Projeto acadêmico desenvolvido para a disciplina de Programação para Jogos.
+> Party game web multijogador sobre dedução em um quadro-negro. 
+> 
+> Desenvolvido pra disciplina de Programação para Jogos.
+
+## Integrantes
+
+- **Emilly Lima :** 540576
+- **Gabriel Melo :** 536093
 
 ---
 
-## Integrantes da Equipe
+## 1. O Jogo
 
-- **Gabriel Melo** - 536093
-- **Emilly Lima** - 540576
+### Narrativa e Objetivo
+No **Leveling Out**, duas equipes (**Patos** contra **Gansos**) entram numa partida 2v2. A cada rodada, uma dupla tenta alinhar ideias subjetivas dentro de uma escala de `0%` a `100%`. A primeira equipe a alcançar **10 pontos** vence.
 
----
+### Estética, Mecânica da Balança e Sons
+- **Estética :** Quadro-negro com cursor de giz (no desktop).
+- **Mecânica central :** A escala de `0%` a `100%` é representada por uma balança de dois pratos riscada a giz. No computador, o jogador desenha ou apaga na lousa. No celular, ele arrasta o o ícone no eixo vertical.
+- **Pontuação por proximidade de área :** Quanto mais próxima a área desenhada for da meta secreta, maior a pontuação da rodada:
+  - **Na Mosca** (diferença até `2%`) : `+4 pontos`
+  - **Muito Perto** (diferença até `6%`) : `+3 pontos`
+  - **Perto** (diferença até `12%`) : `+2 pontos`
+  - **Fora da Margem** (acima de `12%`) : `0 pontos`
+- **Sons e feedback :** Mobile tem feedback de vibração, mas uma trilha ambiente e efeitos sonoros de giz/revelação só constam no backlog futuro do SGDD.
 
-## Índice Central de Navegação do Repositório
+### Papéis na Partida
+Os "personagens" são papéis dinâmicos dentro das equipes **Pato** e **Ganso**. Existe revezamento obrigatório de liderança e funções a cada turno da dupla:
+- **Anfitrião :** Modera o lobby (pode expulsar/banir jogadores) e inicia a partida ao completar uma party de 4 jogadores.
+- **Líder :** Confirma qual das duas cartas de espectro será jogada na rodada (o parceiro pode votar).
+- **Codificador :** Vê a meta secreta na balança e escreve uma dica conceitual.
+- **Palpiteiro :** Lê a dica e tenta calibrar a balança sobre a área estimada.
 
-Para garantir legibilidade e organização modular na entrega da disciplina, a estrutura do projeto é subdividida nos seguintes eixos:
+### Fluxo Completo de Gameplay
 
-### 1. Documentação Acadêmica de Game Design e Modelagem (docs/)
+![Fluxo de Gameplay](https://github.com/user-attachments/assets/1f404a10-2c81-4695-82f2-50ff2b5dc1ac)
 
-- [SGDD do Jogo (docs/sgdd/sgdd.md)](docs/sgdd/sgdd.md): Short Game Design Document estruturado na metodologia de Motta & Trigueiro (SBGames 2013), com texto corrido jogável mentalmente e listas de produção (Arte, Programação e Áudio).
-- [Entidades do Jogo (docs/entidades/entidades.md)](docs/entidades/entidades.md): Especificação das 5 grandes entidades conceituais abrangentes (`Participante`, `Sessao`, `Artefato`, `Disputa` e `Placar`) e seus papéis no ciclo do jogo.
-- [Entidades e seus Componentes (docs/componentes/componentes.md)](docs/componentes/componentes.md): Decomposição detalhada dos 19 componentes atômicos que modelam as capacidades de cada entidade, com matriz de associação e justificativas técnicas.
-- [Diagramas de Arquitetura, Entidades e Componentes (docs/diagramas/diagramas.md)](docs/diagramas/diagramas.md): Modelagem visual em grid das 5 entidades conceituais, instanciações de domínio, associação dos 19 componentes atômicos e fluxo distribuído do motor.
-
-### 2. Código do Jogo (src/ e backend/)
-
-- [Front-end / Client Engine (src/)](src/): Interface do usuário em SvelteKit e motor cliente desacoplado em componentes atômicos/compostos (`src/lib/components/`). Responsável exclusivo pela captura de **Input** e pela apresentação de **Render**, além da reconciliação de estado determinística.
-- [Back-end / Server Engine (backend/)](backend/): Motor autoritativo nativo em Go puro (`CGO_ENABLED=0`) operando sob o padrão de **Ator em Memória** (`internal/actor/room_actor.go`) e comunicação bidirecional de alta frequência via **WebSockets** (`internal/protocol/`). Responsável exclusivo pela fase de **Update** autoritária, regras de validação Zero Trust e resolução de confrontos via componentes atômicos.
-
-### 3. Recursos Estáticos e Assets (`static/`)
-
-> **Nota sobre a Pasta de Assets:** Por exigência e convenção técnica do framework **SvelteKit** e do bundler **Vite**, o diretório de recursos estáticos não-processados (imagens, favicons, sons e fontes) chama-se obrigatoriamente **`static/`** na raiz do projeto (correspondendo exatamente à pasta `assets/` sugerida nas diretrizes de entrega). Os arquivos aqui contidos são servidos de forma direta na raiz pública sem hashing ou recompilação.
-
-- [Recursos Estáticos e Mídias (static/)](static/): Fontes tipográficas, ilustrações, favicons e sons do jogo.
-- [Diretrizes de Estilo, Tipografia e Cores (docs/agents/style-guide.md)](docs/agents/style-guide.md): Especificação do sistema de design, paletas Light e Dark e taxonomia tipográfica.
+O jogador entra pela **Tela Inicial**, informa seu **Apelido** e acessa o **Lobby** da sala (`/[sala]`). Definidas as duplas, uma disputa de Pedra, Papel e Tesoura (**Iniciativa**) decide quem começa. Em cada turno ocorrem a Escolha do **Espectro**, **Dica**, **Palpite** e **Revelação**, alternando equipes até a **Vitória / Derrota** (10 pontos) com a opção de partidas de revanche.
 
 ---
 
-## Arquitetura: Sistema Distribuído e Composição por Entidades
+## 2. Arquitetura
 
-O desenvolvimento de _Leveling Out_ adota duas diretrizes arquiteturais essenciais:
+O **Leveling Out** adapta alguns padrões de programação de jogos, mas mantem toda a autoridade das regras no **servidor** e deixa o navegador focado em entrada e exibição.
 
-### 1. O Game Loop como Sistema Distribuído (Zero Trust)
+### Máquina de Estados
 
-O ciclo de vida do jogo é desacoplado entre cliente e servidor sob a cadência canônica do Game Loop:
+![Máquina de Estados](https://github.com/user-attachments/assets/4b64ae1b-4e53-477e-aa37-657e3d358e5f)
 
-- **Input (Cliente / Front-end - `src/lib/engine/input/`):** Captura interações analógicas (arrasto contínuo do slider, toques, seleção de lances no PPT), sanitiza entradas contra injeção (`sanitize.ts`) e despacha comandos tipados via WebSocket unificado (`GameSocket`).
-- **Update (Servidor / Back-end Go em Memória - `backend/`):** O servidor detém autoridade soberana e exclusiva sobre a integridade da partida. Cada sala opera como um `RoomActor` isolado em goroutine própria. Ele sorteia a `meta_oculta` de forma criptograficamente segura (Zero Trust), arbitra disputas de PPT e calcula pontuações oficiais por proximidade. Nenhuma pontuação é definida pelo cliente.
-- **Sincronização / Reconciliação (Cliente - `src/lib/network/game-socket.ts` e `src/lib/engine/update/`):** A máquina de estados cliente (`state-machine.ts` / `GameEngine`) sincroniza o estado determinístico a partir dos envelopes `SYNC` e `SLIDER_STREAM` recebidos via WebSocket, sem decidir regras por conta própria.
-- **Render (Cliente / Front-end - `src/lib/engine/render/` e `src/lib/components/`):** A interface em Svelte 5 atua como uma projeção pura do estado recebido ($UI = f(State)$ em `projections.ts`), projetando o tubo de ensaio procedural (`TestTube.svelte`), o modal de apelido (`NicknameModal.svelte`), a barra superior (`RoomHeader.svelte`), o banner de desconexão (`DisconnectionBanner.svelte`) e a grade tripartite (`LobbyArena.svelte`).
+O ciclo da partida segue uma máquina de estados controlada no servidor, impedindo ações fora de hora ou fora do papel ativo. A fase `INICIATIVA` tem subestados próprios (`ESCOLHA`, `CONTAGEM` e `RESULTADO`, reiniciando automaticamente em caso de `Empate`). Depois da `REVELACAO`, se nenhuma equipe alcançou 10 pontos, o jogo alterna o time e retorna pra `ESCOLHA_ESPECTRO`. Se uma equipe alcança 10 pontos ou mais, segue para `FIM_JOGO` com retorno opcional por `Revanche`. O navegador, única e exclusivamente, espelha o estado oficial recebido do servidor.
 
-### 2. Onde Encontrar as Entidades e Componentes no Código
+### Eventos e Padrão Observer
 
-A tabela a seguir orienta a localização direta de cada entidade e componente atômico no repositório:
+![Eventos e Observer](https://github.com/user-attachments/assets/2e59c9a6-1e8b-4dce-a8e1-e497726e1344)
 
-| Entidade Conceitual        | Instanciações de Domínio                              | Componentes Atômicos Associados                                                                                                         | Implementação no Backend (Go)                                                                                                                                                                                                                                                                                                                            | Implementação no Frontend (TS/Svelte)                                                                                                                                                                                                            |
-| :------------------------- | :---------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`EntidadeParticipante`** | Jogador Individual, Equipe                            | `IdentidadeComponent`<br>`PresencaRedeComponent`<br>`PapelTurnoComponent`<br>`AcumuladorPontosComponent`                                | [`backend/internal/entities/participant.go`](backend/internal/entities/participant.go)<br>[`backend/internal/actor/client_conn.go`](backend/internal/actor/client_conn.go)                                                                                                                                                                               | [`src/lib/engine/input/sanitize.ts`](src/lib/engine/input/sanitize.ts)<br>[`src/lib/engine/render/projections.ts`](src/lib/engine/render/projections.ts)<br>[`src/lib/components/NicknameModal.svelte`](src/lib/components/NicknameModal.svelte) |
-| **`EntidadeSessao`**       | SalaMatch (Lobby), RodadaAtiva                        | `CicloFasesComponent`<br>`ProgressaoRodadaComponent`<br>`ReconciliacaoRedeComponent`<br>`ModeracaoLobbyComponent`                       | [`backend/internal/entities/session.go`](backend/internal/entities/session.go)<br>[`backend/internal/actor/room_actor.go`](backend/internal/actor/room_actor.go)<br>[`backend/internal/hub/lobby_hub.go`](backend/internal/hub/lobby_hub.go)                                                                                                             | [`src/lib/engine/update/state-machine.ts`](src/lib/engine/update/state-machine.ts)<br>[`src/lib/network/game-socket.ts`](src/lib/network/game-socket.ts)<br>[`src/lib/components/LobbyArena.svelte`](src/lib/components/LobbyArena.svelte)       |
-| **`EntidadeArtefato`**     | Tubo de Ensaio, Marcador Analógico, Carta de Espectro | `NivelLiquidoComponent`<br>`SigiloMetaComponent`<br>`ArrastoAnalogicoComponent`<br>`PolosSemanticosComponent`<br>`DicaTextualComponent` | [`backend/internal/components/secret_target.go`](backend/internal/components/secret_target.go)<br>[`backend/internal/components/spectrums.go`](backend/internal/components/spectrums.go)                                                                                                                                                                 | [`src/lib/components/TestTube.svelte`](src/lib/components/TestTube.svelte)<br>[`src/lib/engine/input/sanitize.ts`](src/lib/engine/input/sanitize.ts)<br>[`src/lib/network/game-socket.ts`](src/lib/network/game-socket.ts)                       |
-| **`EntidadeDisputa`**      | Disputa PPT, Aferição de Proximidade                  | `LancePptComponent`<br>`ArbitroPptComponent`<br>`RegraProximidadeComponent`                                                             | [`backend/internal/entities/contest.go`](backend/internal/entities/contest.go)<br>[`backend/internal/components/ppt_arbiter.go`](backend/internal/components/ppt_arbiter.go)<br>[`backend/internal/components/proximity.go`](backend/internal/components/proximity.go)<br>[`backend/internal/actor/room_actor.go`](backend/internal/actor/room_actor.go) | [`src/lib/network/game-socket.ts`](src/lib/network/game-socket.ts)<br>[`src/lib/engine/update/score-rules.ts`](src/lib/engine/update/score-rules.ts)                                                                                             |
-| **`EntidadePlacar`**       | Corrida de Pontos, Painel de Celebração               | `BarraProgressoComponent`<br>`ModuladorTensaoComponent`<br>`DisparadorRevancheComponent`                                                | [`backend/internal/entities/session.go`](backend/internal/entities/session.go)<br>[`backend/internal/actor/room_actor.go`](backend/internal/actor/room_actor.go)                                                                                                                                                                                         | [`src/lib/engine/render/projections.ts`](src/lib/engine/render/projections.ts)<br>[`src/lib/components/RoomHeader.svelte`](src/lib/components/RoomHeader.svelte)<br>[`src/routes/[sala]/+page.svelte`](src/routes/[sala]/+page.svelte)           |
+Todas as ações dos jogadores (escolher equipe, iniciar, lance de iniciativa, votar ou confirmar espectro, enviar dica, mover palpite e revanche) entram em uma **fila de eventos** da sala e são processadas uma por vez em ordem. Quando a partida passa por uma atualização, o **Observador** notifica cada tela filtrando o que cada papel tem permissão para ver. Exemplo: Só o **Codificador** recebe a meta a ser atingida. O **Palpiteiro** e os outros jogadores recebem o estado com a meta ocultada. No navegador, a interface observa o motor local que espelha os dados recebidos do servidor e redesenha a tela sob demanda.
 
-> Para o detalhamento conceitual de cada componente e entidade, consulte [docs/entidades/entidades.md](docs/entidades/entidades.md) e [docs/componentes/componentes.md](docs/componentes/componentes.md).
+### Game Loop Adaptado
+
+![Game Loop Adaptado](https://github.com/user-attachments/assets/0dedf51d-e2d7-46e8-99ab-573e01feb455)
+
+O **Leveling Out** não simula física contínua nem colisões a cada frame. Então, dispensamos um laço de atualização: o servidor acorda sob demanda quando chega um evento de jogador e mantém só um **relógio de prazos** em memória, enquanto a interface só redesenha quando acontece alguma mudança de estado.
+
+### Componentes
+
+![Entidades e Componentes](https://github.com/user-attachments/assets/e22b1e5d-3a53-45c3-87b2-7b27aa9143c6)
+
+Seguimos uma composição que tem precedência para o **servidor**:
+- **Entidades no servidor :** `Sessão da Sala`, `Participantes` e `Disputas`.
+- **Componentes do servidor :** 
+  - `Árbitro PPT` que decide a iniciativa
+  - `Segredo` que sorteia a meta a ser alcançada
+  - `Espectros` gerencia o baralho de 150 opções
+  - `Proximidade` calcula a faixa de pontos
+  - `Área` que mede e compara o peso desenhado.
+- **Camada do navegador :** Agrupados em três blocos que tem a mesma função pra diferentes elementos na tela : `Captura de Entrada` (toque, desenho e texto), `Conexão e Estado` (enviam de ações e recebem as atualizações remotas) e `Interfaces` (as telas e a balança visual que recebem mudanças dinâmicas).
+
+### Gerenciamento de Salas
+
+
+![LobbyHub vs. Singleton](https://github.com/user-attachments/assets/5004e021-42ac-42b7-a481-0884fe5c66f3)
+
+O gerenciador de salas compartilha com o padrão **Singleton** a ideia de existir um único ponto central no servidor em execução para localizar ou criar salas em memória pelo código. Só que, tentamos evitar problemas clássicos do Singleton:
+1. Não existe acesso global estático, porque gerenciador é criado na inicialização do servidor e entregue só às rotas (links/salas) que precisam dele.
+2. Não tem regras, nem placar, dentro do hub. Cada sala fica isolada em memória com seu próprio estado e componentes.
+3. Além disso, é possível criar múltiplos gerenciadores independentes sem que uma partida interfira em outra.
 
 ---
 
-## Execução e Desenvolvimento Local
+## 3. Navegação da Documentação e Código
 
-Este projeto utiliza o runtime [**Bun**](https://bun.sh/) de forma exclusiva.
-
-```bash
-# Instalar dependências
-bun install
-
-# Iniciar o servidor de desenvolvimento do SvelteKit
-bun run dev
-
-# Executar a suíte de testes unitários automatizados (Headless)
-bun test
-
-# Verificar integridade de tipagem TypeScript
-bun run check
-
-# Validar conformidade de formatação e linter
-bun run lint
-```
+| Área | Localização | Conteúdo |
+| :--- | :--- | :--- |
+| **SGDD** | `docs/sgdd/sgdd.md` | Fluxo do jogo e listas de produção. |
+| **Game Design** | `docs/agents/game-design.md` | Os pilares mecânicos, dinâmica de turnos e faixas de pontuação. |
+| **Entidades e Componentes** | `docs/entidades/entidades.md` / `docs/componentes/componentes.md` | Modelagem das entidades conceituais e componentes. |
+| **Diagramas e Decisões** | `docs/diagramas/diagramas.md` / `docs/decisions/` | Diagramas estruturais e registros de decisão. |
+| **Cliente Web** | `src/` | Motor TypeScript, interface em Svelte e as telas em `src/routes/`. |
+| **Servidor** | `backend/` | Servidor em Go (é um submódulo do repositório, então pra dar uma olhada é preciso fazer um pull à parte). |
+| **Assets** | `static/` | Servidos na raiz pública pelo Svelte (ícones, giz do mouse e mídias). |
